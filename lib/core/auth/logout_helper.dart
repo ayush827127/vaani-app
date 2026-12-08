@@ -78,6 +78,7 @@ Future<void> performLogout(
   await prefs.remove(AppConstants.keySubscriptionStatusJson);
   await prefs.remove(AppConstants.keyLastFullSyncAt);
   await prefs.remove(AppConstants.keyLastPullSyncAt);
+  await prefs.remove(AppConstants.keyLastPullCursor);
 
   if (context.mounted) context.go('/login');
 }

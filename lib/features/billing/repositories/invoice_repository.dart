@@ -909,6 +909,19 @@ class InvoiceRepository {
   /// same as [voidInvoice].
   Future<void> returnItems(int invoiceId, Map<int, int> returns) async {
     if (returns.isEmpty || returns.values.every((q) => q <= 0)) return;
+    // A second submission for the same invoice while one is still running
+    // (double tap, retry) is dropped instead of returning the units twice.
+    if (!_returnsInFlight.add(invoiceId)) return;
+    try {
+      await _returnItemsLocked(invoiceId, returns);
+    } finally {
+      _returnsInFlight.remove(invoiceId);
+    }
+  }
+
+  final Set<int> _returnsInFlight = <int>{};
+
+  Future<void> _returnItemsLocked(int invoiceId, Map<int, int> returns) async {
     final db = await _db.database;
     await db.transaction((txn) async {
       final invRows = await txn.query('invoices', where: 'id = ?', whereArgs: [invoiceId]);
@@ -981,12 +994,6 @@ class InvoiceRepository {
     required String note,
   }) async {
     final now = DateTime.now().toIso8601String();
-    final discountRatio = invoice.subtotal > 0
-        ? (invoice.discountAmount / invoice.subtotal).clamp(0.0, 1.0)
-        : 0.0;
-
-    double reversedSubtotal = 0;
-    double reversedGst = 0;
     double reversedCost = 0;
     int reversedQtyTotal = 0;
 
@@ -996,8 +1003,6 @@ class InvoiceRepository {
       if (qtyToReverse == null || qtyToReverse <= 0) continue;
 
       final itemId = row['item_id'] as int;
-      final unitPrice = (row['selling_price'] as num).toDouble();
-      final gstRate = (row['gst_rate'] as num?)?.toDouble() ?? 0;
       final costPrice = (row['cost_price'] as num?)?.toDouble() ?? 0;
       final returnedSoFar = row['returned_quantity'] as int? ?? 0;
       // Whether THIS line actually deducted stock at sale time — not the
@@ -1007,12 +1012,6 @@ class InvoiceRepository {
       // "restore" stock that was never touched in the first place.
       final wasInventoryTracked = (row['inventory_tracked'] as int? ?? 1) == 1;
 
-      final lineReversed = unitPrice * qtyToReverse;
-      final taxableReversed = lineReversed * (1 - discountRatio);
-      final gstReversed = taxableReversed * gstRate / 100;
-
-      reversedSubtotal += lineReversed;
-      reversedGst += gstReversed;
       reversedCost += costPrice * qtyToReverse;
       reversedQtyTotal += qtyToReverse;
 
@@ -1045,19 +1044,53 @@ class InvoiceRepository {
         'invoice_items',
         {'returned_quantity': returnedSoFar + qtyToReverse},
         where: 'id = ?',
-        whereArgs: [itemId],
+        whereArgs: [invoiceItemId],
       );
     }
 
     if (reversedQtyTotal == 0) return;
 
-    final reversedDiscount = reversedSubtotal * discountRatio;
-    final reversedTotal = (reversedSubtotal - reversedDiscount) + reversedGst;
-
-    final newSubtotal = Money.round2(invoice.subtotal - reversedSubtotal);
-    final newDiscountAmount = Money.round2(invoice.discountAmount - reversedDiscount);
-    final newGstAmount = Money.round2(invoice.gstAmount - reversedGst);
-    final newGrandTotal = Money.round2(invoice.grandTotal - reversedTotal);
+    // QA-RET-01: recompute the whole invoice from what REMAINS, in integer
+    // paise with the same engine used at billing time, instead of subtracting
+    // floating-point slices. The result is a pure function of the remaining
+    // quantities, so successive/cumulative returns cannot drift and always
+    // satisfy grand = subtotal - discount + GST (which the server re-checks).
+    final remainingLines = <MoneyLine>[];
+    for (final row in itemRows) {
+      final id = row['id'] as int;
+      final left = (row['quantity'] as int) -
+          (row['returned_quantity'] as int? ?? 0) -
+          (reversals[id] ?? 0);
+      if (left <= 0) continue;
+      remainingLines.add(MoneyLine(
+          (row['selling_price'] as num), left, (row['gst_rate'] as num?) ?? 0));
+    }
+    final oldSubtotalPaise = Money.toPaise(invoice.subtotal);
+    final newSubtotalPaise = remainingLines.fold<int>(
+        0, (a, l) => a + Money.linePaise(l.price, l.qty));
+    // Flat discounts / flat tax overrides are prorated by the value that
+    // remains; percentage ones are re-derived exactly from the remainder.
+    num proratedFlat(num flat) => oldSubtotalPaise <= 0
+        ? 0
+        : Money.fromPaise(
+            (Money.toPaise(flat) * newSubtotalPaise * 2 + oldSubtotalPaise) ~/
+                (2 * oldSubtotalPaise));
+    final remTotals = Money.computeInvoice(
+      remainingLines,
+      discountType: invoice.discountType,
+      discountValue:
+          invoice.discountType == 'flat' ? proratedFlat(invoice.discountAmount) : invoice.discountValue,
+      taxOverrideType: invoice.taxOverrideType,
+      taxOverrideValue: invoice.taxOverrideType == 'flat'
+          ? proratedFlat(invoice.gstAmount)
+          : invoice.taxOverrideValue,
+    );
+    final reversedTotal = Money.fromPaise(
+        Money.toPaise(invoice.grandTotal) - remTotals.grandTotal);
+    final newSubtotal = Money.fromPaise(remTotals.subtotal);
+    final newDiscountAmount = Money.fromPaise(remTotals.discount);
+    final newGstAmount = Money.fromPaise(remTotals.gst);
+    final newGrandTotal = Money.fromPaise(remTotals.grandTotal);
 
     // invoice.receivedAmount is the running total already credited to this
     // invoice (set at creation, and kept current by both

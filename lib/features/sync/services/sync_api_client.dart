@@ -32,9 +32,20 @@ class SyncApiClient {
     return envelope['data'] as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> pull(String token, DateTime? since) async {
+  /// One page of the server-controlled pull. [cursor] is the opaque value the
+  /// previous response returned as `nextCursor` (null = from the beginning).
+  /// [since] is only used by the server to decide whether the shop profile
+  /// changed, never to select rows.
+  Future<Map<String, dynamic>> pull(String token, DateTime? since,
+      {String? cursor, int limit = 500, bool continuation = false}) async {
+    final params = <String, String>{
+      if (cursor != null) 'cursor': cursor,
+      if (cursor != null && since != null) 'since': since.toIso8601String(),
+      'limit': '$limit',
+      if (continuation) 'continuation': '1',
+    };
     final uri = Uri.parse('$_baseUrl/api/shop/sync/pull').replace(
-      queryParameters: since != null ? {'since': since.toIso8601String()} : null,
+      queryParameters: params,
     );
     final response = await _client.get(
       uri,

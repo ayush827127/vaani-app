@@ -717,14 +717,40 @@ class DataSyncRepository {
     final sinceRaw = prefs.getString(AppConstants.keyLastPullSyncAt);
     final since = sinceRaw != null ? DateTime.tryParse(sinceRaw) : null;
 
-    final response = await _api.pull(token, since);
+    // Server-controlled cursor + paging (QA-SYNC-08). The cursor only moves
+    // forward after a page has been merged, so an interrupted pull resumes
+    // from the last merged page and a repeat delivery is harmless (merge is
+    // idempotent by localId / updatedAt).
+    var cursor = prefs.getString(AppConstants.keyLastPullCursor);
+    final touchedItems = <int>{};
+    final touchedCustomers = <int>{};
+    final touchedInvoices = <int>{};
+    final touchedPayments = <int>{};
+    Map<String, dynamic>? shopProfile;
+    String? serverTimeSeen;
+    var continuation = false;
+    for (var page = 0; page < 10000; page++) {
+      final response = await _api.pull(token, since,
+          cursor: cursor, continuation: continuation);
+      touchedItems.addAll(await _mergeItems(response['items'] as List? ?? const [], shopId));
+      touchedCustomers.addAll(await _mergeCustomers(response['customers'] as List? ?? const [], shopId));
+      touchedInvoices.addAll(await _mergeInvoices(response['invoices'] as List? ?? const [], shopId));
+      touchedPayments.addAll(await _mergePayments(response['payments'] as List? ?? const [], shopId));
+      shopProfile ??= response['shopProfile'] as Map<String, dynamic>?;
+      serverTimeSeen = response['serverTime'] as String? ?? serverTimeSeen;
+      final next = response['nextCursor']?.toString();
+      if (next != null) {
+        cursor = next;
+        await prefs.setString(AppConstants.keyLastPullCursor, next);
+      }
+      continuation = true;
+      if (response['hasMore'] != true || next == null) break;
+    }
+    final items = touchedItems;
+    final customers = touchedCustomers;
+    final invoices = touchedInvoices;
+    final payments = touchedPayments;
 
-    final items = await _mergeItems(response['items'] as List? ?? const [], shopId);
-    final customers = await _mergeCustomers(response['customers'] as List? ?? const [], shopId);
-    final invoices = await _mergeInvoices(response['invoices'] as List? ?? const [], shopId);
-    final payments = await _mergePayments(response['payments'] as List? ?? const [], shopId);
-
-    final shopProfile = response['shopProfile'] as Map<String, dynamic>?;
     if (shopProfile != null) {
       // The backend bumps Shop.updatedAt via Prisma's @updatedAt on *every*
       // successful sync (it also touches lastDataSyncAt on the same row),
@@ -767,7 +793,7 @@ class DataSyncRepository {
       }
     }
 
-    final serverTime = response['serverTime'] as String?;
+    final serverTime = serverTimeSeen;
     if (serverTime != null) {
       await prefs.setString(AppConstants.keyLastPullSyncAt, serverTime);
     }
@@ -838,6 +864,7 @@ class DataSyncRepository {
         gstRate: (item['gstRate'] as num?)?.toDouble() ?? 0,
         gstAmount: (item['gstAmount'] as num?)?.toDouble() ?? 0,
         lineTotal: (item['lineTotal'] as num).toDouble(),
+        returnedQuantity: (item['returnedQuantity'] as num?)?.toInt() ?? 0,
       );
     }).toList();
 
