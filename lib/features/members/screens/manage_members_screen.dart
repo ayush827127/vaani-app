@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/utils/network_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/di/injector.dart';
 import '../../../l10n/l10n_extensions.dart';
@@ -70,7 +71,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _loadError = '$e';
+        _loadError = friendlyNetworkError(e);
         _loading = false;
       });
     }
@@ -79,7 +80,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
   void _showError(Object e) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+      SnackBar(content: Text(friendlyNetworkError(e)), backgroundColor: AppColors.error),
     );
   }
 
