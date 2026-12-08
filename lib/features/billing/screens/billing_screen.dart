@@ -158,9 +158,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Reload the item list whenever this screen becomes active again
-    // (e.g. returning from item edit via a different route).
-    if (_shopId > 0) _loadItems();
+    // The catalogue is loaded once by _init(); later refreshes come from
+    // explicit triggers (sync events, returning from Add Item). Reloading on
+    // every dependency change (keyboard, theme, locale, text scale) re-ran
+    // the whole query for a large catalogue each time (QA-PERF-02).
+    if (_shopId > 0 && !_itemsLoadedOnce) _loadItems();
   }
 
   Future<void> _init() async {
@@ -197,12 +199,37 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     if (backendBaseUrl.isNotEmpty && shopToken != null && shopToken.isNotEmpty) {
       _voiceParser = VoiceActionParser(backendBaseUrl, shopToken);
     }
+    // Items and customers are independent: load them concurrently.
+    final customersFuture = getIt<CustomerRepository>().getAllCustomers(_shopId);
     await _loadItems();
-    final customers = await getIt<CustomerRepository>().getAllCustomers(_shopId);
+    final customers = await customersFuture;
     if (mounted) setState(() => _customers = customers);
   }
 
+  bool _itemsLoadedOnce = false;
+  bool _itemsLoading = false;
+  bool _itemsReloadQueued = false;
+
   Future<void> _loadItems() async {
+    // Coalesce overlapping requests: one query in flight, at most one queued.
+    if (_itemsLoading) {
+      _itemsReloadQueued = true;
+      return;
+    }
+    _itemsLoading = true;
+    _itemsLoadedOnce = true;
+    try {
+      await _loadItemsOnce();
+    } finally {
+      _itemsLoading = false;
+    }
+    if (_itemsReloadQueued) {
+      _itemsReloadQueued = false;
+      await _loadItems();
+    }
+  }
+
+  Future<void> _loadItemsOnce() async {
     final items = await getIt<ItemRepository>().getAllItems(_shopId);
     if (mounted) {
       setState(() {
