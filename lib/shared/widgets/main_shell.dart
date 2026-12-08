@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -97,11 +98,11 @@ class _MainShellState extends ConsumerState<MainShell> {
             height: 64,
             child: Row(
               children: [
-                _NavItem(icon: Icons.home_rounded,         label: l10n.home,      index: 0, current: currentIndex, onTap: onTap, cs: cs),
-                _NavItem(icon: Icons.inventory_2_rounded,  label: l10n.items,     index: 1, current: currentIndex, onTap: onTap, cs: cs),
+                ShellNavItem(icon: Icons.home_rounded,         label: l10n.home,      index: 0, current: currentIndex, onTap: onTap, cs: cs),
+                ShellNavItem(icon: Icons.inventory_2_rounded,  label: l10n.items,     index: 1, current: currentIndex, onTap: onTap, cs: cs),
                 const _VoiceFAB(),
-                _NavItem(icon: Icons.people_alt_rounded,   label: l10n.customers, index: 3, current: currentIndex, onTap: onTap, cs: cs),
-                _NavItem(icon: Icons.person_rounded,       label: l10n.profile,   index: 4, current: currentIndex, onTap: onTap, cs: cs),
+                ShellNavItem(icon: Icons.people_alt_rounded,   label: l10n.customers, index: 3, current: currentIndex, onTap: onTap, cs: cs),
+                ShellNavItem(icon: Icons.person_rounded,       label: l10n.profile,   index: 4, current: currentIndex, onTap: onTap, cs: cs),
               ],
             ),
           ),
@@ -111,7 +112,8 @@ class _MainShellState extends ConsumerState<MainShell> {
   }
 }
 
-class _NavItem extends StatelessWidget {
+@visibleForTesting
+class ShellNavItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final int index;
@@ -119,7 +121,7 @@ class _NavItem extends StatelessWidget {
   final void Function(int) onTap;
   final ColorScheme cs;
 
-  const _NavItem({
+  const ShellNavItem({
     required this.icon,
     required this.label,
     required this.index,
@@ -142,12 +144,22 @@ class _NavItem extends StatelessWidget {
           children: [
             Icon(icon, color: isActive ? activeColor : inactiveColor, size: 24),
             const SizedBox(height: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: isActive ? activeColor : inactiveColor,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+            // QA-A11Y-01: the bar is a fixed 64dp strip of five slots; at a
+            // large system font a word like "Customers" ran past its slot.
+            // Cap the scaling and shrink-to-fit rather than overflow.
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.2,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: isActive ? activeColor : inactiveColor,
+                    fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
               ),
             ),
           ],
