@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/utils/network_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/constants.dart';
 import '../../../core/di/injector.dart';
@@ -83,7 +84,7 @@ class _JoinBusinessScreenState extends State<JoinBusinessScreen> {
       if (!mounted) return;
       setState(() => _actingOnId = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        SnackBar(content: Text(friendlyNetworkError(e)), backgroundColor: AppColors.error),
       );
     }
   }
@@ -101,7 +102,7 @@ class _JoinBusinessScreenState extends State<JoinBusinessScreen> {
       if (!mounted) return;
       setState(() => _actingOnId = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        SnackBar(content: Text(friendlyNetworkError(e)), backgroundColor: AppColors.error),
       );
     }
   }

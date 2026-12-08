@@ -446,6 +446,27 @@ class ItemRepository {
     return items;
   }
 
+  /// Applies the server's authoritative stock (QA-SYNC-02): after the cloud
+  /// merges every device's inventory ledger, a phone whose own copy is stale
+  /// is told the merged number. Deliberately writes ONLY stock_quantity - no
+  /// updated_at bump (it is not a user edit, so it must not be re-pushed) and
+  /// no inventory transaction (the ledger already explains the change).
+  /// Returns how many rows changed.
+  Future<int> applyServerStock(Map<int, int> stockByItemId) async {
+    if (stockByItemId.isEmpty) return 0;
+    final db = await _db.database;
+    var changed = 0;
+    await db.transaction((txn) async {
+      for (final e in stockByItemId.entries) {
+        changed += await txn.rawUpdate(
+          'UPDATE items SET stock_quantity = ? WHERE id = ? AND stock_quantity <> ?',
+          [e.value, e.key, e.value],
+        );
+      }
+    });
+    return changed;
+  }
+
   /// Raw inventory-ledger rows for [shopId] created since [since] (or all, if
   /// null) — used for cloud sync. There's no dedicated model/repository for
   /// this append-only table, so rows are returned as plain maps.

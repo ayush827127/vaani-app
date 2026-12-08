@@ -1,3 +1,4 @@
+import '../../sync/sync_events.dart';
 import 'package:flutter/material.dart';
 import '../../../core/utils/money.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
@@ -113,7 +114,10 @@ class BillingScreen extends ConsumerStatefulWidget {
   ConsumerState<BillingScreen> createState() => _BillingScreenState();
 }
 
-class _BillingScreenState extends ConsumerState<BillingScreen> {
+class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshMixin {
+  @override
+  void onSyncedDataChanged() => _loadItems();
+
   final _searchCtrl = TextEditingController();
   final _tts = FlutterTts();
 
@@ -1263,16 +1267,16 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     if (_isGridView) {
       return GridView.builder(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
           crossAxisSpacing: 10,
           mainAxisSpacing: 10,
-          childAspectRatio: 1.55,
+          childAspectRatio: billingGridAspectRatio(MediaQuery.textScalerOf(context).scale(1.0)),
         ),
         itemCount: _filteredItems.length,
         itemBuilder: (_, i) {
           final p = _filteredItems[i];
-          return _ItemGridCard(
+          return ItemGridCard(
             item: p,
             cartQty: cartQtyMap[p.id] ?? 0,
             overridePrice: cartOverrideMap[p.id],
@@ -1289,7 +1293,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       itemCount: _filteredItems.length,
       itemBuilder: (_, i) {
         final p = _filteredItems[i];
-        return _ItemListTile(
+        return ItemListTile(
           item: p,
           cartQty: cartQtyMap[p.id] ?? 0,
           overridePrice: cartOverrideMap[p.id],
@@ -1638,7 +1642,17 @@ class _ViewToggleBtn extends StatelessWidget {
 
 // ── Item Grid Card ──────────────────────────────────────────────────────────
 
-class _ItemGridCard extends StatelessWidget {
+/// Aspect ratio (width / height) for the billing item grid. The card is a
+/// compact fixed layout, so when the user enlarges the system font it must get
+/// TALLER or its text overflows (QA-A11Y-01). Card text itself is capped at
+/// [kGridCardMaxTextScale] (see [ItemGridCard]); the height tracks that cap.
+const double kGridCardBaseAspect = 1.45;
+const double kGridCardMaxTextScale = 1.3;
+double billingGridAspectRatio(double textScale) =>
+    kGridCardBaseAspect / textScale.clamp(1.0, kGridCardMaxTextScale);
+
+@visibleForTesting
+class ItemGridCard extends StatelessWidget {
   final Item item;
   final int cartQty;
   final double? overridePrice;
@@ -1646,7 +1660,7 @@ class _ItemGridCard extends StatelessWidget {
   final VoidCallback onDecrease;
   final VoidCallback onEditPrice;
 
-  const _ItemGridCard({
+  const ItemGridCard({
     required this.item,
     required this.cartQty,
     required this.onIncrease,
@@ -1670,7 +1684,13 @@ class _ItemGridCard extends StatelessWidget {
     final inCart = cartQty > 0;
     final catColor = _catColor;
 
-    return LayoutBuilder(
+    // The card is a compact fixed layout: cap how far the system font size can
+    // inflate its text (the grid itself grows taller to match, see
+    // billingGridAspectRatio). The cart sheet and every list stay fully
+    // scalable. QA-A11Y-01.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: kGridCardMaxTextScale,
+      child: LayoutBuilder(
       builder: (context, constraints) {
         final c = context.colors;
         final l10n = context.l10n;
@@ -1766,24 +1786,31 @@ class _ItemGridCard extends StatelessWidget {
                                           .withValues(alpha: 0.45)),
                                 )
                               : null,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                AppFormatters.formatCurrency(
-                                    overridePrice ?? item.sellingPrice),
-                                style: TextStyle(
-                                    color: priceAccent,
-                                    fontSize: prFontSz,
-                                    fontWeight: FontWeight.bold),
-                              ),
-                              if (inCart) ...[
-                                const SizedBox(width: 4),
-                                Icon(Icons.edit_rounded,
-                                    size: (prFontSz * 0.82).clamp(10.0, 13.0),
-                                    color: priceAccent),
+                          // scaleDown: a big price or a large system font shrinks
+                          // to fit instead of overflowing the narrow right-hand
+                          // column (QA-A11Y-01).
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  AppFormatters.formatCurrency(
+                                      overridePrice ?? item.sellingPrice),
+                                  style: TextStyle(
+                                      color: priceAccent,
+                                      fontSize: prFontSz,
+                                      fontWeight: FontWeight.bold),
+                                ),
+                                if (inCart) ...[
+                                  const SizedBox(width: 4),
+                                  Icon(Icons.edit_rounded,
+                                      size: (prFontSz * 0.82).clamp(10.0, 13.0),
+                                      color: priceAccent),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -1803,6 +1830,8 @@ class _ItemGridCard extends StatelessWidget {
                             inStock
                                 ? l10n.qtyColon('${item.stockQuantity}')
                                 : l10n.outOfStockBadge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 fontSize: stFontSz,
                                 color: inStock ? c.success : c.danger,
@@ -1845,13 +1874,14 @@ class _ItemGridCard extends StatelessWidget {
           ),
         );
       },
-    );
+    ));
   }
 }
 
 // ── Item List Tile ──────────────────────────────────────────────────────────
 
-class _ItemListTile extends StatelessWidget {
+@visibleForTesting
+class ItemListTile extends StatelessWidget {
   final Item item;
   final int cartQty;
   final double? overridePrice;
@@ -1859,7 +1889,7 @@ class _ItemListTile extends StatelessWidget {
   final VoidCallback onDecrease;
   final VoidCallback onEditPrice;
 
-  const _ItemListTile({
+  const ItemListTile({
     required this.item,
     required this.cartQty,
     required this.onIncrease,
@@ -1885,7 +1915,9 @@ class _ItemListTile extends StatelessWidget {
     final inCart = cartQty > 0;
     final catColor = _catColor;
 
-    return Container(
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: kGridCardMaxTextScale,
+      child: Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -1925,7 +1957,10 @@ class _ItemListTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 3),
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 3,
                   children: [
                     // Price — tap-to-edit zone with visible border when in cart
                     GestureDetector(
@@ -1948,7 +1983,9 @@ class _ItemListTile extends StatelessWidget {
                                 ),
                               )
                             : null,
-                        child: Row(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
@@ -1971,10 +2008,10 @@ class _ItemListTile extends StatelessWidget {
                             ],
                           ],
                         ),
+                        ),
                       ),
                     ),
                     if (item.inventoryEnabled) ...[
-                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 6, vertical: 2),
@@ -2026,6 +2063,7 @@ class _ItemListTile extends StatelessWidget {
             ],
           ),
         ],
+      ),
       ),
     );
   }

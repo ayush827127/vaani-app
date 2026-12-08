@@ -140,6 +140,12 @@ class SubscriptionRepository {
       );
       token = result.token;
       await prefs.setString(AppConstants.keyShopBackendToken, token);
+      // QA-STAFF-01: the user session cached before this shop existed has no
+      // business in it. Replace it with the one that is bound to the shop.
+      if (result.userToken != null && result.activeShopId != null) {
+        await prefs.setString(AppConstants.keyUserBackendToken, result.userToken!);
+        await prefs.setString(AppConstants.keyActiveShopId, result.activeShopId!);
+      }
     }
 
     try {

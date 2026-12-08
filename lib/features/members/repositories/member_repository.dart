@@ -111,23 +111,67 @@ class MemberRepository {
     return token;
   }
 
-  Future<List<Member>> listMembers() async => _client.listMembers(await _requireToken());
+  /// Runs [call] with the cached user token. If the server answers "No
+  /// business selected" (a token minted before the shop existed or before a
+  /// membership was accepted - QA-STAFF-01), the session is healed ONCE
+  /// without a new OTP: ask the server which businesses this user belongs to,
+  /// select the right one, cache the fresh token and retry.
+  Future<T> _authed<T>(Future<T> Function(String token) call) async {
+    final token = await _requireToken();
+    try {
+      return await call(token);
+    } on MemberApiException catch (e) {
+      if (!isNoBusinessSelected(e)) rethrow;
+      final healed = await _healSession(token);
+      if (healed == null) {
+        throw const MemberApiException(
+            'We could not find your business on this account. Log out and log back in, then try again.', 404);
+      }
+      return call(healed);
+    }
+  }
 
-  Future<UsageStat> getStaffQuota() async => _client.getStaffQuota(await _requireToken());
+  /// True for the server's "no active business on this token" answer.
+  @visibleForTesting
+  static bool isNoBusinessSelected(MemberApiException e) =>
+      e.statusCode == 404 && e.message.toLowerCase().contains('no business selected');
 
-  Future<void> inviteMember(String phone, String role) async =>
-      _client.inviteMember(await _requireToken(), phone, role);
+  Future<String?> _healSession(String token) async {
+    final memberships = await _client.listMyMemberships(token);
+    if (memberships.isEmpty) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final preferred = prefs.getString(AppConstants.keyActiveShopId);
+    Map<String, dynamic>? pick;
+    if (preferred != null) {
+      for (final m in memberships) {
+        if (m['shopId'] == preferred) pick = m;
+      }
+    }
+    // Only guess when there is exactly one business; with several, the user
+    // must choose on the business picker (never silently act on the wrong one).
+    pick ??= memberships.length == 1 ? memberships.first : null;
+    if (pick == null) return null;
+    final shopId = pick['shopId'] as String;
+    final fresh = await _client.selectShop(token, shopId);
+    await _cacheSession(fresh, shopId);
+    return fresh;
+  }
 
-  Future<void> revokeInvite(String invitationId) async =>
-      _client.revokeInvite(await _requireToken(), invitationId);
+  Future<List<Member>> listMembers() => _authed(_client.listMembers);
 
-  Future<void> changeRole(String shopUserId, String role) async =>
-      _client.changeRole(await _requireToken(), shopUserId, role);
+  Future<UsageStat> getStaffQuota() => _authed(_client.getStaffQuota);
 
-  Future<void> removeMember(String shopUserId) async =>
-      _client.removeMember(await _requireToken(), shopUserId);
+  Future<void> inviteMember(String phone, String role) =>
+      _authed((t) => _client.inviteMember(t, phone, role));
 
-  Future<void> leaveShop() async => _client.leaveShop(await _requireToken());
+  Future<void> revokeInvite(String invitationId) => _authed((t) => _client.revokeInvite(t, invitationId));
+
+  Future<void> changeRole(String shopUserId, String role) =>
+      _authed((t) => _client.changeRole(t, shopUserId, role));
+
+  Future<void> removeMember(String shopUserId) => _authed((t) => _client.removeMember(t, shopUserId));
+
+  Future<void> leaveShop() => _authed(_client.leaveShop);
 
   Future<List<Invitation>> listMyInvitations() async => _client.listMyInvitations(await _requireToken());
 

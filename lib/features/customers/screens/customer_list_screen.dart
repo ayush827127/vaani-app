@@ -1,3 +1,4 @@
+import '../../sync/sync_events.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:go_router/go_router.dart';
@@ -40,7 +41,10 @@ class CustomerListScreen extends StatefulWidget {
   State<CustomerListScreen> createState() => _CustomerListScreenState();
 }
 
-class _CustomerListScreenState extends State<CustomerListScreen> {
+class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefreshMixin {
+  @override
+  void onSyncedDataChanged() => _load();
+
   List<Customer> _all = [];
   bool _isLoading = true;
   int _shopId = 1;

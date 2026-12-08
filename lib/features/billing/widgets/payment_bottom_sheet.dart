@@ -16,9 +16,7 @@ import '../../../core/di/injector.dart';
 import '../../../shared/models/cart_item.dart';
 import '../../../shared/models/customer.dart';
 import '../../../shared/models/invoice.dart';
-import '../../../shared/models/shop.dart';
 import '../../../shared/widgets/customer_avatar.dart';
-import '../../auth/repositories/shop_repository.dart';
 import '../../customers/repositories/customer_repository.dart';
 import '../../subscription/providers/subscription_provider.dart';
 import '../providers/billing_providers.dart';
@@ -128,7 +126,6 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
   bool _isProcessing = false;
   bool _success = false;
   Customer? _customer;
-  Shop? _shop;
 
   // ── Computed ───────────────────────────────────────────────────────────────
 
@@ -190,17 +187,11 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     _receivedCtrl.addListener(() => setState(() {
           _walkInPartialWarning = false;
         }));
-    _loadShop();
   }
 
   // Recalculate suggested received amount when advance toggle or customer changes
   void _resetReceivedDefault() {
     _receivedCtrl.text = _totalPayable.toStringAsFixed(2);
-  }
-
-  Future<void> _loadShop() async {
-    final shop = await getIt<ShopRepository>().getShop();
-    if (mounted) setState(() => _shop = shop);
   }
 
   @override

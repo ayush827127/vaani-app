@@ -137,11 +137,10 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(friendly),
-            const SizedBox(height: 4),
-            Text(
-              technicalErrorDetail(e),
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
-            ),
+            if (technicalDetailForUi(e) case final detail?) ...[
+              const SizedBox(height: 4),
+              Text(detail, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+            ],
           ],
         ),
         backgroundColor: AppColors.error,
@@ -278,14 +277,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   const Text(
                     "Signed in — couldn't reach the server to pull your shop data yet, will retry automatically.",
                   ),
-                  if (syncResult.error != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '${syncResult.error.runtimeType}: ${syncResult.error}'
-                      '${syncResult.errorDetail != null ? '\n${syncResult.errorDetail}' : ''}',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                  ],
+                  if (syncResult.error != null)
+                    if (technicalDetailForUi(syncResult.error!, frame: syncResult.errorDetail) case final detail?) ...[
+                      const SizedBox(height: 4),
+                      Text(detail, style: const TextStyle(fontSize: 11)),
+                    ],
                 ],
               ),
               backgroundColor: AppColors.error,

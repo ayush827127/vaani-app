@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/network_error.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/di/injector.dart';
 import '../../../l10n/l10n_extensions.dart';
@@ -61,7 +62,7 @@ class _SelectBusinessScreenState extends State<SelectBusinessScreen> {
       if (!mounted) return;
       setState(() => _actingOnShopId = null);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        SnackBar(content: Text(friendlyNetworkError(e)), backgroundColor: AppColors.error),
       );
     }
   }

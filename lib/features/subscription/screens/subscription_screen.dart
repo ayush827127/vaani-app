@@ -117,7 +117,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       if (!mounted) return;
       setState(() {
         _loadError = friendlyNetworkError(e);
-        _loadErrorDetail = technicalErrorDetail(e);
+        _loadErrorDetail = technicalDetailForUi(e);
         _loading = false;
       });
     }

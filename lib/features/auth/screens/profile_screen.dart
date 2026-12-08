@@ -164,18 +164,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(message),
-          if (!result.success && !result.sessionExpired && result.error != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              '${technicalErrorDetail(result.error!)}'
-              '${result.errorDetail != null ? '\n${result.errorDetail}' : ''}',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
-            ),
-          ],
+          if (!result.success && !result.sessionExpired && result.error != null)
+            if (technicalDetailForUi(result.error!, frame: result.errorDetail) case final detail?) ...[
+              const SizedBox(height: 4),
+              Text(detail, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+            ],
         ],
       ),
       backgroundColor: !result.success
-          ? AppColors.error
+          // being offline is not an error the shop owner caused or must fix
+          ? (result.error != null && isOfflineError(result.error!) ? AppColors.warning : AppColors.error)
           : (result.rejected.isEmpty ? AppColors.success : AppColors.warning),
       duration: const Duration(seconds: 8),
     ));
