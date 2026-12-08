@@ -7,6 +7,9 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/di/injector.dart';
+import '../../auth/repositories/shop_repository.dart';
+import '../../billing/repositories/invoice_repository.dart';
+import '../../sync/repositories/data_sync_repository.dart';
 import '../../members/repositories/member_repository.dart';
 import '../models/plan.dart';
 import '../models/payment_claim.dart';
@@ -71,7 +74,25 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       // actually handle reliably.
       final plans = await repo.listPlans();
       final claims = await repo.listMyPaymentClaims();
-      final invoiceUsage = await repo.getInvoiceUsage();
+      // The server counts only invoices that have been synced to it, and
+      // auto-sync runs hourly — so push pending invoices first, otherwise
+      // freshly created invoices show as 0 used. Best-effort (never throws).
+      await getIt<DataSyncRepository>().syncNow();
+      var invoiceUsage = await repo.getInvoiceUsage();
+      // If sync couldn't complete (offline/failed), the local count is the
+      // more accurate lower bound; never show less than what exists locally.
+      try {
+        final shop = await getIt<ShopRepository>().getShop();
+        if (shop?.id != null) {
+          final local = await getIt<InvoiceRepository>().countInvoicesThisMonth(shop!.id!);
+          if (local > invoiceUsage.used) {
+            invoiceUsage = UsageStat(
+                used: local, limit: invoiceUsage.limit, unlimited: invoiceUsage.unlimited);
+          }
+        }
+      } catch (e) {
+        debugPrint('[SubscriptionScreen] local invoice count failed (non-fatal): $e');
+      }
       // Staff usage comes from a different repository (the User-token/
       // membership system, not the legacy Shop-token this screen's other
       // calls use) — a shop that's never been through that system (never
@@ -410,7 +431,13 @@ class _CurrentStatusCard extends StatelessWidget {
               limitReachedMessage: 'Limit reached — upgrade for unlimited invoices.',
             ),
           ],
-          if (staffUsage != null && !staffUsage!.unlimited) ...[
+          if (staffUsage != null && !staffUsage!.unlimited && staffUsage!.limit == 0) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Staff management is available on the Pro plan.',
+              style: TextStyle(color: c.textSecondary, fontSize: 12),
+            ),
+          ] else if (staffUsage != null && !staffUsage!.unlimited) ...[
             const SizedBox(height: 14),
             _UsageBar(
               label: 'Staff members used',

@@ -2,9 +2,9 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -62,6 +62,7 @@ class InvoicePdfHelper {
       discountAmount: invoice.discountAmount,
       grandTotal: invoice.grandTotal,
       previousDue: invoice.previousDue,
+      pendingAmount: invoice.pendingAmount,
     );
 
     await _share(bytes, invoice.invoiceNumber);
@@ -92,15 +93,15 @@ class InvoicePdfHelper {
     required double discountAmount,
     required double grandTotal,
     double previousDue = 0,
+    double? pendingAmount,
   }) async {
     final doc = pw.Document();
 
-    pw.Font regular = pw.Font.helvetica();
-    pw.Font bold = pw.Font.helveticaBold();
-    try {
-      regular = await PdfGoogleFonts.notoSansRegular();
-      bold = await PdfGoogleFonts.notoSansBold();
-    } catch (_) {}
+    // Bundled fonts (offline-safe). The old network-fetched Google font fell
+    // back to Helvetica when offline, which can't draw ₹ or Devanagari.
+    final fonts = await _loadFonts();
+    final regular = fonts.regular;
+    final bold = fonts.bold;
 
     pw.MemoryImage? shopLogoImage;
     final logoBytes =
@@ -110,11 +111,16 @@ class InvoicePdfHelper {
     }
 
     pw.MemoryImage? qrImage;
+    // The QR lives on the generated invoice only (never at checkout). For a
+    // UPI invoice it carries the balance due if one exists, otherwise the
+    // invoice total (labelled as already paid, so it isn't misleading).
+    final owesMoney = status != 'paid' && status != 'cancelled' && (pendingAmount ?? 0) > 0.005;
+    final amountDue = owesMoney ? pendingAmount! : grandTotal;
     final isUpi = paymentMode == 'upi';
     final upiId = shop?.upiId;
-    if (isUpi && upiId != null && upiId.isNotEmpty) {
+    if (isUpi && status != 'cancelled' && upiId != null && upiId.isNotEmpty) {
       final name = Uri.encodeComponent(shop?.name ?? '');
-      final amount = grandTotal.toStringAsFixed(2);
+      final amount = amountDue.toStringAsFixed(2);
       final deepLink = 'upi://pay?pa=$upiId&pn=$name&am=$amount&cu=INR';
       try {
         final painter = QrPainter(
@@ -210,7 +216,11 @@ class InvoicePdfHelper {
 
     doc.addPage(pw.MultiPage(
       pageFormat: PdfPageFormat.a4,
-      theme: pw.ThemeData.withFont(base: regular, bold: bold),
+      theme: pw.ThemeData.withFont(
+        base: regular,
+        bold: bold,
+        fontFallback: fonts.fallback,
+      ),
       margin: const pw.EdgeInsets.symmetric(horizontal: 40, vertical: 32),
       build: (pw.Context ctx) => [
         if (shopLogoImage != null) ...[
@@ -300,9 +310,9 @@ class InvoicePdfHelper {
             ...items.map((it) => pw.TableRow(children: [
                   cell(it.name),
                   cell('${it.qty}', align: pw.TextAlign.center),
-                  cell('Rs.${it.price.toStringAsFixed(2)}',
+                  cell('₹${it.price.toStringAsFixed(2)}',
                       align: pw.TextAlign.right),
-                  cell('Rs.${it.total.toStringAsFixed(2)}',
+                  cell('₹${it.total.toStringAsFixed(2)}',
                       align: pw.TextAlign.right),
                 ])),
           ],
@@ -310,23 +320,27 @@ class InvoicePdfHelper {
         pw.SizedBox(height: 4),
         pw.Divider(thickness: 0.5, color: PdfColors.grey400),
         pw.SizedBox(height: 4),
-        summaryRow(l10n.subtotal, 'Rs.${subtotal.toStringAsFixed(2)}'),
+        summaryRow(l10n.subtotal, '₹${subtotal.toStringAsFixed(2)}'),
         if (discountAmount > 0)
           summaryRow(
-              l10n.discount, '-Rs.${discountAmount.toStringAsFixed(2)}'),
+              l10n.discount, '-₹${discountAmount.toStringAsFixed(2)}'),
         if (gstAmount > 0)
-          summaryRow(l10n.gst, 'Rs.${gstAmount.toStringAsFixed(2)}'),
+          summaryRow(l10n.gst, '₹${gstAmount.toStringAsFixed(2)}'),
         pw.Divider(thickness: 1, color: PdfColors.grey500),
-        summaryRow(l10n.grandTotal, 'Rs.${grandTotal.toStringAsFixed(2)}',
+        summaryRow(l10n.grandTotal, '₹${grandTotal.toStringAsFixed(2)}',
             isBold: true, fontSize: 13),
+        if (pendingAmount != null && pendingAmount > 0.005) ...[
+          summaryRow('Paid', '₹${(grandTotal - pendingAmount).clamp(0, grandTotal).toStringAsFixed(2)}'),
+          summaryRow('Balance Due', '₹${pendingAmount.toStringAsFixed(2)}', isBold: true),
+        ],
         // Only shown when the customer actually owed something before this
         // bill — omitted entirely for a walk-in sale or a customer with no
-        // prior due, same "don't show an unnecessary Rs.0.00 row" rule used
+        // prior due, same "don't show an unnecessary ₹0.00 row" rule used
         // elsewhere in the app.
         if (previousDue > 0) ...[
-          summaryRow(l10n.previousDue, 'Rs.${previousDue.toStringAsFixed(2)}'),
+          summaryRow(l10n.previousDue, '₹${previousDue.toStringAsFixed(2)}'),
           summaryRow(l10n.totalPayableLabel,
-              'Rs.${(grandTotal + previousDue).toStringAsFixed(2)}',
+              '₹${(grandTotal + previousDue).toStringAsFixed(2)}',
               isBold: true, fontSize: 13),
         ],
         pw.SizedBox(height: 6),
@@ -334,7 +348,7 @@ class InvoicePdfHelper {
         if (qrImage != null) ...[
           pw.SizedBox(height: 10),
           pw.Center(
-              child: pw.Text(l10n.scanToPayUpi,
+              child: pw.Text(owesMoney ? l10n.scanToPayUpi : 'Paid via UPI',
                   style: pw.TextStyle(
                       fontWeight: pw.FontWeight.bold, fontSize: 12))),
           pw.SizedBox(height: 8),
@@ -345,14 +359,14 @@ class InvoicePdfHelper {
                   style: const pw.TextStyle(
                       fontSize: 10, color: PdfColors.grey700))),
           pw.Center(
-              child: pw.Text('Amount: Rs.${grandTotal.toStringAsFixed(2)}',
+              child: pw.Text((owesMoney ? 'Amount due: ' : 'Amount paid: ') + '₹${amountDue.toStringAsFixed(2)}',
                   style: const pw.TextStyle(fontSize: 10))),
           pw.SizedBox(height: 8),
           pw.Divider(thickness: 0.5, color: PdfColors.grey400),
         ],
         pw.SizedBox(height: 12),
         pw.Center(
-            child: pw.Text(l10n.thankYouShopping,
+            child: pw.Text(_stripEmoji(l10n.thankYouShopping),
                 style: pw.TextStyle(
                     fontSize: 12, fontWeight: pw.FontWeight.bold))),
         pw.Center(
@@ -370,6 +384,24 @@ class InvoicePdfHelper {
 
     return await doc.save();
   }
+
+  static Future<({pw.Font regular, pw.Font bold, List<pw.Font> fallback})>? _fontsFuture;
+
+  static Future<({pw.Font regular, pw.Font bold, List<pw.Font> fallback})> _loadFonts() =>
+      _fontsFuture ??= () async {
+        Future<pw.Font> f(String n) async =>
+            pw.Font.ttf(await rootBundle.load('assets/fonts/$n'));
+        return (
+          regular: await f('NotoSans-Regular.ttf'),
+          bold: await f('NotoSans-Bold.ttf'),
+          fallback: [await f('NotoSansDevanagari-Regular.ttf'), await f('NotoSansDevanagari-Bold.ttf')],
+        );
+      }();
+
+  /// Emoji in the thank-you line have no glyph in the PDF fonts and render
+  /// as broken boxes, so drop them from PDF text.
+  static String _stripEmoji(String t) =>
+      t.replaceAll(RegExp(r'[\u{10000}-\u{10FFFF}☀-➿️]', unicode: true), '').trim();
 
   static String _statusLabel(String status) {
     switch (status) {

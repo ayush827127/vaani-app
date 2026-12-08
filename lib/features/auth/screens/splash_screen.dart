@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/constants.dart';
 import '../../../core/di/injector.dart';
 import '../../subscription/repositories/subscription_repository.dart';
@@ -61,7 +60,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.splashGradient),
+        color: Colors.white,
         child: SafeArea(
           child: Stack(
             children: [
@@ -71,18 +70,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   children: [
                     ScaleTransition(
                       scale: _scaleAnim,
-                      child: Container(
-                        width: 120,
-                        height: 120,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white24, width: 2),
-                        ),
-                        child: const Center(
-                          child: Icon(Icons.mic_rounded, size: 60, color: Colors.white),
-                        ),
-                      ),
+                      child: Image.asset('assets/icon/logo.png', width: 180, height: 180),
                     ),
                     const SizedBox(height: 24),
                     FadeTransition(
@@ -95,7 +83,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                               fontFamily: 'Poppins',
                               fontSize: 40,
                               fontWeight: FontWeight.bold,
-                              color: Colors.white,
+                              color: Color(0xFF1E3A8A),
                               letterSpacing: 6,
                             ),
                           ),
@@ -104,7 +92,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             'AI Store Manager',
                             style: TextStyle(
                               fontSize: 16,
-                              color: Colors.white.withOpacity(0.7),
+                              color: const Color(0xFF1E3A8A).withOpacity(0.7),
                               letterSpacing: 1.5,
                             ),
                           ),
@@ -113,7 +101,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                             'Speak. Bill. Done.',
                             style: TextStyle(
                               fontSize: 14,
-                              color: AppColors.onSurfaceVariantDark,
+                              color: Colors.black54,
                               fontStyle: FontStyle.italic,
                             ),
                           ),
@@ -135,7 +123,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   opacity: _fadeAnim,
                   child: const Text(
                     'v1.0.0',
-                    style: TextStyle(fontSize: 11, color: Colors.white38),
+                    style: TextStyle(fontSize: 11, color: Colors.black38),
                   ),
                 ),
               ),
@@ -184,7 +172,7 @@ class _LoadingDotsState extends State<_LoadingDots> with SingleTickerProviderSta
             width: 8,
             height: 8,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(opacity),
+              color: const Color(0xFF1E3A8A).withOpacity(opacity),
               shape: BoxShape.circle,
             ),
           );

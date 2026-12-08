@@ -84,6 +84,7 @@ class _BillDetailScreenState extends State<BillDetailScreen> {
         discountAmount: _invoice!.discountAmount,
         grandTotal: _invoice!.grandTotal,
         previousDue: _invoice!.previousDue,
+        pendingAmount: _invoice!.pendingAmount,
       );
 
   bool get _hasReturnableItems =>
