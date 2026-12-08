@@ -1,3 +1,4 @@
+import '../../sync/sync_events.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +28,10 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends ConsumerState<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
+  @override
+  void onSyncedDataChanged() => _loadData();
+
   int _shopId = 1;
   String _ownerName = '';
   String _shopName = '';

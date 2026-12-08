@@ -1,3 +1,4 @@
+import '../../sync/sync_events.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,7 +45,10 @@ class BillsScreen extends StatefulWidget {
   State<BillsScreen> createState() => _BillsScreenState();
 }
 
-class _BillsScreenState extends State<BillsScreen> {
+class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
+  @override
+  void onSyncedDataChanged() => _load();
+
   final _searchCtrl = TextEditingController();
   final _searchFocus = FocusNode();
 

@@ -1,3 +1,4 @@
+import '../../sync/sync_events.dart';
 import 'dart:io';
 import '../../../core/utils/formatters.dart';
 import 'package:file_picker/file_picker.dart';
@@ -28,7 +29,10 @@ class InventoryScreen extends StatefulWidget {
   State<InventoryScreen> createState() => _InventoryScreenState();
 }
 
-class _InventoryScreenState extends State<InventoryScreen> {
+class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin {
+  @override
+  void onSyncedDataChanged() => _loadItems();
+
   List<Item> _all = [];
   List<Item> _filtered = [];
   List<String> _categories = [];
