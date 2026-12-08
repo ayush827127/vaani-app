@@ -19,6 +19,21 @@ import '../services/sync_api_client.dart';
 import '../services/cloudinary_upload_service.dart';
 import '../../subscription/services/subscription_api_client.dart' show UnauthorizedException;
 
+/// An invoice the server refused. It is kept on the device and marked
+/// 'conflict' (see InvoiceRepository.markInvoiceConflict) - never dropped.
+class RejectedInvoice {
+  final int localId;
+  final String reason; // QUOTA | VALIDATION | DUPLICATE_NUMBER
+  final String code;
+  final String message;
+  const RejectedInvoice({
+    required this.localId,
+    required this.reason,
+    required this.code,
+    required this.message,
+  });
+}
+
 class SyncResult {
   final bool success;
   // True when the failure was specifically the backend rejecting the shop's
@@ -44,6 +59,8 @@ class SyncResult {
   final int invoices;
   final int inventoryTransactions;
   final int paymentTransactions;
+  // Invoices the server refused in this cycle (they are now 'conflict' rows).
+  final List<RejectedInvoice> rejected;
 
   const SyncResult({
     required this.success,
@@ -55,10 +72,21 @@ class SyncResult {
     this.invoices = 0,
     this.inventoryTransactions = 0,
     this.paymentTransactions = 0,
+    this.rejected = const [],
   });
 
   int get totalRecords =>
       items + customers + invoices + inventoryTransactions + paymentTransactions;
+
+  /// Truthful one-line outcome: never claims records were synced that the
+  /// server actually refused.
+  String get summary {
+    if (rejected.isEmpty) return 'Synced $totalRecords record(s) to the cloud';
+    final n = rejected.length;
+    final bills = n == 1 ? '1 bill needs' : '$n bills need';
+    return 'Synced $totalRecords record(s). $bills attention - '
+        'saved on this device, not yet in the cloud.';
+  }
 }
 
 /// Local ids touched by a pull-merge this cycle, per entity — used to
@@ -253,6 +281,19 @@ class DataSyncRepository {
       final result = await _api.sync(token, payload);
       await prefs.setString(AppConstants.keyLastFullSyncAt, syncStartedAt.toIso8601String());
 
+      // The server may refuse individual invoices (quota, validation,
+      // duplicate number) while still answering 200 for the rest. Record
+      // each one durably as 'conflict' so it stays visible and retryable;
+      // only the ones the server did NOT refuse are marked synced.
+      final rejected = _parseRejected(result);
+      final rejectedIds = rejected.map((r) => r.localId).toSet();
+      for (final r in rejected) {
+        await _invoiceRepo.markInvoiceConflict(r.localId, code: r.code, message: r.message);
+      }
+      await _invoiceRepo.markInvoicesSynced(
+        invoices.map((i) => i.id).whereType<int>().where((id) => !rejectedIds.contains(id)),
+      );
+
       // Keep the subscription/module cache (plan, status, feature gating)
       // consistent across devices as part of the same cloud sync action,
       // rather than requiring a separate manual refresh.
@@ -266,6 +307,7 @@ class DataSyncRepository {
         invoices: received['invoices'] as int? ?? 0,
         inventoryTransactions: received['inventoryTransactions'] as int? ?? 0,
         paymentTransactions: received['paymentTransactions'] as int? ?? 0,
+        rejected: rejected,
       );
     } on UnauthorizedException {
       // Dead token — clear whichever one was actually used, so the app
@@ -283,6 +325,42 @@ class DataSyncRepository {
       final topFrame = st.toString().split('\n').take(2).join(' | ');
       return SyncResult(success: false, error: e, errorDetail: topFrame);
     }
+  }
+
+  /// Reads the server's per-invoice rejections. Falls back to the older
+  /// `invoiceQuota.rejectedLocalIds` list so a not-yet-updated server still
+  /// yields conflict rows instead of a false "synced".
+  List<RejectedInvoice> _parseRejected(Map<String, dynamic> result) {
+    final out = <RejectedInvoice>[];
+    final raw = result['rejectedInvoices'];
+    if (raw is List) {
+      for (final r in raw) {
+        if (r is! Map) continue;
+        final id = r['localId'];
+        if (id is! int) continue;
+        out.add(RejectedInvoice(
+          localId: id,
+          reason: (r['reason'] as String?) ?? 'VALIDATION',
+          code: (r['code'] as String?) ?? 'REJECTED',
+          message: (r['message'] as String?) ?? 'The server did not accept this invoice.',
+        ));
+      }
+    }
+    if (out.isEmpty) {
+      final quota = result['invoiceQuota'];
+      final ids = quota is Map ? quota['rejectedLocalIds'] : null;
+      if (ids is List) {
+        for (final id in ids.whereType<int>()) {
+          out.add(RejectedInvoice(
+            localId: id,
+            reason: 'QUOTA',
+            code: 'MONTHLY_INVOICE_LIMIT_REACHED',
+            message: 'Monthly invoice limit reached on your plan.',
+          ));
+        }
+      }
+    }
+    return out;
   }
 
   /// Uploads any item image that hasn't made it to Cloudinary yet
@@ -730,6 +808,11 @@ class DataSyncRepository {
         'status': inv.status,
         'notes': inv.notes,
         'isVoiceCreated': inv.isVoiceCreated,
+        // 1 = totals came from the integer-paise engine, so the server may
+        // recompute and require an exact match. Legacy rows send 0.
+        'calcVersion': inv.calcVersion,
+        'taxOverrideType': inv.taxOverrideType,
+        'taxOverrideValue': inv.taxOverrideValue,
         'createdAt': inv.createdAt.toIso8601String(),
         'updatedAt': (inv.updatedAt ?? inv.createdAt).toIso8601String(),
         'items': inv.items
@@ -743,6 +826,7 @@ class DataSyncRepository {
                   'gstRate': item.gstRate,
                   'gstAmount': item.gstAmount,
                   'lineTotal': item.lineTotal,
+                  'returnedQuantity': item.returnedQuantity,
                 })
             .toList(),
       };

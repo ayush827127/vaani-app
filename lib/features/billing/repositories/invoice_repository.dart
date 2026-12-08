@@ -1,3 +1,4 @@
+import '../../../core/utils/money.dart';
 import 'package:sqflite/sqflite.dart';
 import '../../../core/db/database_helper.dart';
 import '../../../core/utils/constants.dart';
@@ -63,7 +64,10 @@ class InvoiceRepository {
   final DatabaseHelper _db = DatabaseHelper.instance;
 
   Future<String> getNextInvoiceNumber(int shopId) async {
-    final db = await _db.database;
+    return _nextInvoiceNumberOn(await _db.database, shopId);
+  }
+
+  Future<String> _nextInvoiceNumberOn(DatabaseExecutor db, int shopId) async {
     final now = DateTime.now();
     final ym = '${now.year}${now.month.toString().padLeft(2, '0')}';
     final result = await db.rawQuery('''
@@ -108,15 +112,22 @@ class InvoiceRepository {
       // charged on the post-discount taxable value (not the sticker price) —
       // so each line's own discount share is derived from its share of the
       // pre-discount subtotal and only then taxed at that line's GST rate.
-      final discountRatio = invoice.subtotal > 0
-          ? (invoice.discountAmount / invoice.subtotal).clamp(0.0, 1.0)
-          : 0.0;
+      final totals = Money.computeInvoice(
+        [for (final c in cartItems) MoneyLine(c.effectivePrice, c.quantity, c.item.gstRate)],
+        discountType: invoice.discountType,
+        discountValue: invoice.discountValue,
+        taxOverrideType: invoice.taxOverrideType,
+        taxOverrideValue: invoice.taxOverrideValue,
+      );
+      var lineIdx = 0;
 
       // Insert items + deduct stock
       for (final item in cartItems) {
-        final lineTotal = item.quantity * item.effectivePrice;
-        final taxableValue = lineTotal * (1 - discountRatio);
-        final gstAmt = taxableValue * item.item.gstRate / 100;
+        // Paise-exact line total and the line's share of tax (display value;
+        // the invoice-level GST is the per-slab figure in the invoice row).
+        final lineTotal = Money.fromPaise(totals.lineTotals[lineIdx]);
+        final gstAmt = Money.round2(Money.fromPaise(totals.taxable[lineIdx]) * item.item.gstRate / 100);
+        lineIdx++;
 
         await txn.insert('invoice_items', {
           'invoice_id': invoiceId,
@@ -190,7 +201,7 @@ class InvoiceRepository {
       if (customerId != null) {
         await txn.rawUpdate('''
           UPDATE customers SET
-            total_purchases = total_purchases + ?,
+            total_purchases = ROUND(total_purchases + ?, 2),
             total_bills = total_bills + 1,
             last_visit = ?,
             updated_at = ?
@@ -210,8 +221,8 @@ class InvoiceRepository {
         await txn.insert('sales_summary', {
           'date': today,
           'total_sales': invoice.grandTotal,
-          'total_cost': totalCost,
-          'total_profit': invoice.grandTotal - totalCost,
+          'total_cost': Money.round2(totalCost),
+          'total_profit': Money.round2(invoice.grandTotal - totalCost),
           'total_bills': 1,
           'total_items_sold': totalItems,
           'updated_at': DateTime.now().toIso8601String(),
@@ -219,17 +230,17 @@ class InvoiceRepository {
       } else {
         await txn.rawUpdate('''
           UPDATE sales_summary SET
-            total_sales = total_sales + ?,
-            total_cost = total_cost + ?,
-            total_profit = total_profit + ?,
+            total_sales = ROUND(total_sales + ?, 2),
+            total_cost = ROUND(total_cost + ?, 2),
+            total_profit = ROUND(total_profit + ?, 2),
             total_bills = total_bills + 1,
             total_items_sold = total_items_sold + ?,
             updated_at = ?
           WHERE date = ?
         ''', [
           invoice.grandTotal,
-          totalCost,
-          invoice.grandTotal - totalCost,
+          Money.round2(totalCost),
+          Money.round2(invoice.grandTotal - totalCost),
           totalItems,
           DateTime.now().toIso8601String(),
           today,
@@ -243,9 +254,9 @@ class InvoiceRepository {
           'customers',
           {
             if (newOutstanding != null)
-              'total_outstanding': newOutstanding < 0 ? 0.0 : newOutstanding,
+              'total_outstanding': newOutstanding < 0 ? 0.0 : Money.round2(newOutstanding),
             if (newAdvanceBalance != null)
-              'advance_balance': newAdvanceBalance < 0 ? 0.0 : newAdvanceBalance,
+              'advance_balance': newAdvanceBalance < 0 ? 0.0 : Money.round2(newAdvanceBalance),
             'updated_at': DateTime.now().toIso8601String(),
           },
           where: 'id = ?',
@@ -278,13 +289,13 @@ class InvoiceRepository {
             final pending = (row['pending_amount'] as num).toDouble();
             final received = (row['received_amount'] as num).toDouble();
             final applied = remaining < pending ? remaining : pending;
-            final newPending = pending - applied;
+            final newPending = Money.round2(pending - applied);
             await txn.update(
               'invoices',
               {
-                'received_amount': received + applied,
+                'received_amount': Money.round2(received + applied),
                 'pending_amount': newPending,
-                'status': newPending <= 0.01
+                'status': newPending <= 0
                     ? AppConstants.statusPaid
                     : AppConstants.statusPartialPaid,
                 'updated_at': stamp,
@@ -297,13 +308,13 @@ class InvoiceRepository {
               'customer_id': customerId,
               'invoice_id': row['id'],
               'type': 'outstanding_collection',
-              'amount': applied,
+              'amount': Money.round2(applied),
               'payment_mode': p.paymentMode,
               'notes': null,
               'created_at': stamp,
               'updated_at': stamp,
             });
-            remaining -= applied;
+            remaining = Money.round2(remaining - applied);
           }
           if (remaining > 0.005) {
             await txn.insert('payment_transactions', {
@@ -555,8 +566,8 @@ class InvoiceRepository {
       await txn.update(
         'customers',
         {
-          'total_outstanding': newOutstanding < 0 ? 0.0 : newOutstanding,
-          'advance_balance': newAdvanceBalance < 0 ? 0.0 : newAdvanceBalance,
+          'total_outstanding': newOutstanding < 0 ? 0.0 : Money.round2(newOutstanding),
+          'advance_balance': newAdvanceBalance < 0 ? 0.0 : Money.round2(newAdvanceBalance),
           'updated_at': now,
         },
         where: 'id = ?',
@@ -597,7 +608,7 @@ class InvoiceRepository {
       await txn.update(
         'customers',
         {
-          'total_outstanding': newOutstanding < 0 ? 0.0 : newOutstanding,
+          'total_outstanding': newOutstanding < 0 ? 0.0 : Money.round2(newOutstanding),
           'updated_at': now,
         },
         where: 'id = ?',
@@ -631,11 +642,16 @@ class InvoiceRepository {
   /// with its items batch-loaded — used for cloud sync.
   Future<List<Invoice>> getInvoicesUpdatedSince(int shopId, DateTime? since) async {
     final db = await _db.database;
+    // Invoices the server already refused ('conflict') are NOT re-sent
+    // automatically (that would just be refused again and spam the user);
+    // they stay on the device until the user retries/resolves them, which
+    // flips them back to 'pending' and bumps updated_at.
     final invoiceRows = since == null
-        ? await db.query('invoices', where: 'shop_id = ?', whereArgs: [shopId])
+        ? await db.query('invoices',
+            where: "shop_id = ? AND sync_status != 'conflict'", whereArgs: [shopId])
         : await db.query(
             'invoices',
-            where: 'shop_id = ? AND updated_at > ?',
+            where: "shop_id = ? AND updated_at > ? AND sync_status != 'conflict'",
             whereArgs: [shopId, since.toIso8601String()],
           );
     if (invoiceRows.isEmpty) return [];
@@ -666,8 +682,44 @@ class InvoiceRepository {
   Future<void> upsertFromCloud(Invoice invoice) async {
     final db = await _db.database;
     await db.transaction((txn) async {
+      // invoice_number is UNIQUE on this device and the insert below is
+      // INSERT OR REPLACE: a pulled invoice that carries the same NUMBER as a
+      // DIFFERENT local invoice (two phones billing the same shop offline)
+      // would silently DELETE that local bill - or abort the whole pull on
+      // its foreign keys and wedge sync forever. Move the local bill out of
+      // the way first: an unsynced one gets the next free number and is
+      // re-queued (the server has not accepted it, so nothing is lost); a
+      // synced one is renamed the way the server's own repair does.
+      final clash = await txn.query('invoices',
+          columns: ['id', 'shop_id', 'sync_status'],
+          where: 'invoice_number = ? AND id <> ?',
+          whereArgs: [invoice.invoiceNumber, invoice.id]);
+      for (final row in clash) {
+        final clashId = row['id'] as int;
+        final unsynced = (row['sync_status'] as String?) != 'synced';
+        final newNumber = unsynced
+            ? await _nextInvoiceNumberOn(txn, row['shop_id'] as int)
+            : '${invoice.invoiceNumber}-D$clashId';
+        await txn.update(
+          'invoices',
+          {
+            'invoice_number': newNumber,
+            if (unsynced) ...{
+              'sync_status': 'pending',
+              'sync_error_code': null,
+              'sync_error_message': null,
+              'conflict_at': null,
+              'updated_at': DateTime.now().toIso8601String(),
+            },
+          },
+          where: 'id = ?',
+          whereArgs: [clashId],
+        );
+      }
       final map = invoice.toMap();
       map['deleted_at'] = invoice.deletedAt?.toIso8601String();
+      // A bill that came down from the cloud is, by definition, on the server.
+      map['sync_status'] = 'synced';
       await txn.insert('invoices', map, conflictAlgorithm: ConflictAlgorithm.replace);
 
       await txn.delete('invoice_items', where: 'invoice_id = ?', whereArgs: [invoice.id]);
@@ -686,6 +738,112 @@ class InvoiceRepository {
         });
       }
     });
+  }
+
+  // -- Cloud-sync state ------------------------------------------------------
+
+  /// Marks invoices the server accepted. Quiet (no updated_at bump) so it is
+  /// not itself picked up as a change to push.
+  Future<void> markInvoicesSynced(Iterable<int> ids) async {
+    if (ids.isEmpty) return;
+    final db = await _db.database;
+    final ph = List.filled(ids.length, '?').join(',');
+    await db.rawUpdate(
+      "UPDATE invoices SET sync_status = 'synced', sync_error_code = NULL, "
+      "sync_error_message = NULL, conflict_at = NULL WHERE id IN ($ph)",
+      ids.toList(),
+    );
+  }
+
+  /// Records that the server refused this invoice. The invoice and its
+  /// stock/ledger effects stay exactly as they are on this device.
+  Future<void> markInvoiceConflict(int id, {required String code, required String message}) async {
+    final db = await _db.database;
+    await db.update(
+      'invoices',
+      {
+        'sync_status': 'conflict',
+        'sync_error_code': code,
+        'sync_error_message': message,
+        'conflict_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Invoices stuck in conflict, newest first.
+  Future<List<Invoice>> getConflictInvoices(int shopId) async {
+    final db = await _db.database;
+    final rows = await db.query('invoices',
+        where: "shop_id = ? AND sync_status = 'conflict'",
+        whereArgs: [shopId],
+        orderBy: 'created_at DESC');
+    return rows.map((r) => Invoice.fromMap(r)).toList();
+  }
+
+  Future<int> countConflictInvoices(int shopId) async {
+    final db = await _db.database;
+    final r = await db.rawQuery(
+        "SELECT COUNT(*) AS c FROM invoices WHERE shop_id = ? AND sync_status = 'conflict'",
+        [shopId]);
+    return (r.first['c'] as int?) ?? 0;
+  }
+
+  /// Puts a conflicted invoice back in the push queue (user tapped Retry,
+  /// e.g. after upgrading the plan). updated_at is bumped so the sync cursor
+  /// picks it up regardless of how old the invoice is.
+  Future<void> retrySync(int id) async {
+    final db = await _db.database;
+    await db.update(
+      'invoices',
+      {
+        'sync_status': 'pending',
+        'sync_error_code': null,
+        'sync_error_message': null,
+        'conflict_at': null,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  Future<int> retryAllConflicts(int shopId) async {
+    final db = await _db.database;
+    return db.update(
+      'invoices',
+      {
+        'sync_status': 'pending',
+        'sync_error_code': null,
+        'sync_error_message': null,
+        'conflict_at': null,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: "shop_id = ? AND sync_status = 'conflict'",
+      whereArgs: [shopId],
+    );
+  }
+
+  /// Resolution for DUPLICATE_NUMBER: gives the invoice the next free number
+  /// on this device and re-queues it. Returns the new number.
+  Future<String> renumberAndRetry(int id, int shopId) async {
+    final db = await _db.database;
+    final newNumber = await getNextInvoiceNumber(shopId);
+    await db.update(
+      'invoices',
+      {
+        'invoice_number': newNumber,
+        'sync_status': 'pending',
+        'sync_error_code': null,
+        'sync_error_message': null,
+        'conflict_at': null,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return newNumber;
   }
 
   /// Cancels an invoice entirely: reverses whatever stock hasn't already
@@ -896,10 +1054,10 @@ class InvoiceRepository {
     final reversedDiscount = reversedSubtotal * discountRatio;
     final reversedTotal = (reversedSubtotal - reversedDiscount) + reversedGst;
 
-    final newSubtotal = invoice.subtotal - reversedSubtotal;
-    final newDiscountAmount = invoice.discountAmount - reversedDiscount;
-    final newGstAmount = invoice.gstAmount - reversedGst;
-    final newGrandTotal = invoice.grandTotal - reversedTotal;
+    final newSubtotal = Money.round2(invoice.subtotal - reversedSubtotal);
+    final newDiscountAmount = Money.round2(invoice.discountAmount - reversedDiscount);
+    final newGstAmount = Money.round2(invoice.gstAmount - reversedGst);
+    final newGrandTotal = Money.round2(invoice.grandTotal - reversedTotal);
 
     // invoice.receivedAmount is the running total already credited to this
     // invoice (set at creation, and kept current by both
@@ -915,12 +1073,12 @@ class InvoiceRepository {
     if (alreadyReceived >= newGrandTotal) {
       newReceived = newGrandTotal;
       newPending = 0;
-      refundToAdvance = alreadyReceived - newGrandTotal;
+      refundToAdvance = Money.round2(alreadyReceived - newGrandTotal);
     } else {
       newReceived = alreadyReceived;
-      newPending = newGrandTotal - alreadyReceived;
+      newPending = Money.round2(newGrandTotal - alreadyReceived);
     }
-    final newStatus = newPending <= 0.01
+    final newStatus = newPending <= 0
         ? AppConstants.statusPaid
         : (newReceived > 0 ? AppConstants.statusPartialPaid : AppConstants.statusPending);
 
@@ -945,11 +1103,11 @@ class InvoiceRepository {
       if (custRows.isNotEmpty) {
         final customer = Customer.fromMap(custRows.first);
         final outstandingDrop = invoice.pendingAmount - newPending;
-        final newOutstanding =
-            (customer.totalOutstanding - outstandingDrop).clamp(0.0, double.infinity);
-        final newAdvance = customer.advanceBalance + refundToAdvance;
-        final newTotalPurchases =
-            (customer.totalPurchases - reversedTotal).clamp(0.0, double.infinity);
+        final newOutstanding = Money.round2(
+            (customer.totalOutstanding - outstandingDrop).clamp(0.0, double.infinity));
+        final newAdvance = Money.round2(customer.advanceBalance + refundToAdvance);
+        final newTotalPurchases = Money.round2(
+            (customer.totalPurchases - reversedTotal).clamp(0.0, double.infinity));
 
         await txn.update(
           'customers',

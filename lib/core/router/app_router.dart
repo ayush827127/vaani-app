@@ -28,6 +28,7 @@ import '../../features/notifications/screens/notifications_screen.dart';
 import '../../features/settings/screens/backup_restore_screen.dart';
 import '../../features/printer/screens/printer_settings_screen.dart';
 import '../../features/subscription/screens/subscription_screen.dart';
+import '../../features/sync/screens/sync_issues_screen.dart';
 import '../../features/members/screens/manage_members_screen.dart';
 import '../../features/members/screens/join_business_screen.dart';
 import '../../features/members/screens/select_business_screen.dart';
@@ -165,6 +166,11 @@ GoRouter createRouter() => GoRouter(
                   path: 'subscription',
                   parentNavigatorKey: _rootKey,
                   builder: (_, __) => const SubscriptionScreen(),
+                ),
+                GoRoute(
+                  path: 'sync-issues',
+                  parentNavigatorKey: _rootKey,
+                  builder: (_, __) => const SyncIssuesScreen(),
                 ),
                 GoRoute(
                   path: 'members',

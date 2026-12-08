@@ -118,6 +118,22 @@ class Invoice {
   // items (or an N+1 query) for every row. Null anywhere else, including
   // after toMap()/fromMap() round-trips through the normal invoices table.
   final int? itemCount;
+  // 1 = totals produced by the integer-paise engine (Money), so the server
+  // may verify them exactly; 0 = legacy invoice (server only checks identities).
+  final int calcVersion;
+  // Bill-level manual tax override ('none' | 'percent' | 'flat') the totals
+  // were computed with - needed so the server can reproduce the GST.
+  final String taxOverrideType;
+  final double taxOverrideValue;
+  // Cloud sync state: 'pending', 'synced', or 'conflict' (the server refused
+  // it - it stays on this device, visible and retryable, never silently
+  // dropped). Not written by toMap(): managed only through InvoiceRepository.
+  final String syncStatus;
+  final String? syncErrorCode;
+  final String? syncErrorMessage;
+  final DateTime? conflictAt;
+
+  bool get hasSyncConflict => syncStatus == 'conflict';
 
   const Invoice({
     this.id,
@@ -143,6 +159,13 @@ class Invoice {
     this.updatedAt,
     this.items = const [],
     this.itemCount,
+    this.calcVersion = 0,
+    this.taxOverrideType = 'none',
+    this.taxOverrideValue = 0,
+    this.syncStatus = 'pending',
+    this.syncErrorCode,
+    this.syncErrorMessage,
+    this.conflictAt,
   });
 
   // deleted_at is deliberately excluded — see the matching note on
@@ -166,6 +189,9 @@ class Invoice {
         'status': status,
         'notes': notes,
         'is_voice_created': isVoiceCreated ? 1 : 0,
+        'calc_version': calcVersion,
+        'tax_override_type': taxOverrideType,
+        'tax_override_value': taxOverrideValue,
         'created_at': createdAt.toIso8601String(),
         'updated_at': (updatedAt ?? createdAt).toIso8601String(),
       };
@@ -190,6 +216,13 @@ class Invoice {
         notes: map['notes'] as String?,
         isVoiceCreated: (map['is_voice_created'] as int? ?? 0) == 1,
         itemCount: map['item_count'] as int?,
+        calcVersion: map['calc_version'] as int? ?? 0,
+        taxOverrideType: map['tax_override_type'] as String? ?? 'none',
+        taxOverrideValue: (map['tax_override_value'] as num?)?.toDouble() ?? 0,
+        syncStatus: map['sync_status'] as String? ?? 'pending',
+        syncErrorCode: map['sync_error_code'] as String?,
+        syncErrorMessage: map['sync_error_message'] as String?,
+        conflictAt: map['conflict_at'] != null ? DateTime.tryParse(map['conflict_at'] as String) : null,
         deletedAt: map['deleted_at'] != null ? DateTime.parse(map['deleted_at'] as String) : null,
         createdAt: DateTime.parse(map['created_at'] as String),
         updatedAt: map['updated_at'] != null

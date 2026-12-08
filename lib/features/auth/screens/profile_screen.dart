@@ -47,6 +47,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _exporting = false;
   DateTime? _lastSyncedAt;
   bool _syncingData = false;
+  int _syncConflicts = 0;
   // True once we've confirmed there's no cached backend token — see
   // SubscriptionRepository.hasBackendToken's doc comment for why this is
   // the one condition that makes "Checking status…" permanently stuck
@@ -128,8 +129,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _loadSyncStatus() async {
     final lastSyncedAt = await getIt<DataSyncRepository>().getLastSyncedAt();
+    final shop = await getIt<ShopRepository>().getShop();
+    final conflicts = shop?.id == null
+        ? 0
+        : await getIt<InvoiceRepository>().countConflictInvoices(shop!.id!);
     if (!mounted) return;
-    setState(() => _lastSyncedAt = lastSyncedAt);
+    setState(() {
+      _lastSyncedAt = lastSyncedAt;
+      _syncConflicts = conflicts;
+    });
   }
 
   Future<void> _syncDataNow() async {
@@ -146,7 +154,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     // line adapts to what actually went wrong (offline vs. the free-tier
     // backend waking up vs. something else) instead of one generic guess.
     final message = result.success
-        ? 'Synced ${result.totalRecords} record(s) to the cloud'
+        ? result.summary
         : result.sessionExpired
             ? 'Your session expired — log out and log back in to resume cloud sync'
             : friendlyNetworkError(result.error ?? Exception('sync failed'));
@@ -166,7 +174,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           ],
         ],
       ),
-      backgroundColor: result.success ? AppColors.success : AppColors.error,
+      backgroundColor: !result.success
+          ? AppColors.error
+          : (result.rejected.isEmpty ? AppColors.success : AppColors.warning),
       duration: const Duration(seconds: 8),
     ));
   }
@@ -520,6 +530,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         subtitle: _syncSubtitle(),
                         onTap: _syncingData ? () {} : _syncDataNow,
                       ),
+                      if (_syncConflicts > 0)
+                        _SettingsTile(
+                          icon: Icons.warning_amber_rounded,
+                          title: 'Sync issues ($_syncConflicts)',
+                          subtitle: '$_syncConflicts bill(s) saved on this phone but not accepted by the cloud',
+                          color: AppColors.warning,
+                          onTap: () async {
+                            await context.push('/profile/sync-issues');
+                            _loadSyncStatus();
+                          },
+                        ),
                       ListTile(
                         leading: _exporting
                             ? const SizedBox(

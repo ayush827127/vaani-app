@@ -649,7 +649,10 @@ class _InvoiceTile extends StatelessWidget {
     final modeColor = isUpi ? const Color(0xFF2563EB) : c.textSecondary;
 
     final Widget status;
-    if (voided) {
+    if (invoice.hasSyncConflict && !voided) {
+      // Refused by the cloud but safe on this device - say so on the row.
+      status = _pill('NOT SYNCED', AppColors.warning, icon: Icons.sync_problem_rounded);
+    } else if (voided) {
       status = _pill('VOIDED', c.danger);
     } else if (hasDue) {
       status = _pill('${AppFormatters.formatCurrency(invoice.pendingAmount)} ${l10n.due}',
