@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/utils/constants.dart';
+import '../sync_events.dart';
 import '../../auth/repositories/shop_repository.dart';
 import '../../inventory/repositories/item_repository.dart';
 import '../../customers/repositories/customer_repository.dart';
@@ -176,7 +177,11 @@ class DataSyncRepository {
     if (inFlight != null) return inFlight;
     final result = _syncNow();
     _inFlight = result;
-    result.whenComplete(() => _inFlight = null);
+    result.whenComplete(() {
+      _inFlight = null;
+      // QA-SYNC-03: tell every open screen that synced data may have changed.
+      SyncEvents.notifyDataChanged();
+    });
     return result;
   }
 
@@ -278,7 +283,15 @@ class DataSyncRepository {
         'paymentTransactions': paymentTx.map(_paymentTransactionJson).toList(),
       };
 
-      final result = await _api.sync(token, payload);
+      // QA-SEC-03: a sync is sent in bounded chunks so even a shop's first,
+      // whole-history sync stays far below the server's request-size cap.
+      // Every chunk is idempotent server-side, so a failure part-way simply
+      // re-sends on the next sync (the cursor below only advances at the end).
+      final chunkResults = <Map<String, dynamic>>[];
+      for (final chunk in splitSyncPayload(payload)) {
+        chunkResults.add(await _api.sync(token, chunk));
+      }
+      final result = mergeSyncResults(chunkResults);
       await prefs.setString(AppConstants.keyLastFullSyncAt, syncStartedAt.toIso8601String());
 
       // The server may refuse individual invoices (quota, validation,
@@ -293,6 +306,11 @@ class DataSyncRepository {
       await _invoiceRepo.markInvoicesSynced(
         invoices.map((i) => i.id).whereType<int>().where((id) => !rejectedIds.contains(id)),
       );
+
+      // QA-SYNC-02: the server merges every device's inventory ledger and
+      // reports items whose authoritative stock differs from this phone's.
+      final stockFix = parseStockCorrections(result);
+      if (stockFix.isNotEmpty) await _itemRepo.applyServerStock(stockFix);
 
       // Keep the subscription/module cache (plan, status, feature gating)
       // consistent across devices as part of the same cloud sync action,
@@ -325,6 +343,135 @@ class DataSyncRepository {
       final topFrame = st.toString().split('\n').take(2).join(' | ');
       return SyncResult(success: false, error: e, errorDetail: topFrame);
     }
+  }
+
+  /// Max records per array in ONE request. ~250 invoices with line items is a
+  /// few hundred KB, comfortably inside the server's 5 MB sync cap.
+  static const Map<String, int> syncChunkSizes = {
+    'items': 500,
+    'customers': 500,
+    'invoices': 250,
+    'inventoryTransactions': 1000,
+    'paymentTransactions': 1000,
+  };
+
+  /// Splits one logical sync payload into request-sized chunks. The first
+  /// chunk always carries `shopProfile`. Always at least one chunk (an empty
+  /// sync still pings the server). Pure - unit tested.
+  ///
+  /// STOCK SAFETY (QA-SYNC-02): the server seeds a brand-new item's stock from
+  /// the phone and applies inventory-ledger rows only for items that already
+  /// exist. A ledger row therefore has to travel in the SAME request as its
+  /// item whenever that item is part of this sync - otherwise the item could
+  /// be created (with its final stock) in one request and have its history
+  /// applied again by a later one. Ledger rows for items not in this sync are
+  /// spread by size instead.
+  @visibleForTesting
+  static List<Map<String, dynamic>> splitSyncPayload(Map<String, dynamic> payload,
+      {Map<String, int> sizes = syncChunkSizes}) {
+    List<dynamic> listOf(String k) => payload[k] is List ? payload[k] as List : const [];
+    int chunksFor(int len, int size) => (len + size - 1) ~/ size;
+
+    final items = listOf('items');
+    final txns = listOf('inventoryTransactions');
+    final itemChunk = <int, int>{}; // item localId -> chunk index
+    for (var i = 0; i < items.length; i++) {
+      final id = (items[i] as Map)['localId'];
+      if (id is int) itemChunk[id] = i ~/ sizes['items']!;
+    }
+    final tied = <int, List<dynamic>>{}; // chunk -> ledger rows that must stay with their item
+    final loose = <dynamic>[];
+    for (final t in txns) {
+      final c = itemChunk[(t as Map)['itemId']];
+      if (c == null) {
+        loose.add(t);
+      } else {
+        (tied[c] ??= []).add(t);
+      }
+    }
+
+    var chunkCount = 1;
+    for (final e in sizes.entries) {
+      if (e.key == 'inventoryTransactions') continue;
+      chunkCount = chunkCount < chunksFor(listOf(e.key).length, e.value)
+          ? chunksFor(listOf(e.key).length, e.value)
+          : chunkCount;
+    }
+    final looseSize = sizes['inventoryTransactions']!;
+    if (chunksFor(loose.length, looseSize) > chunkCount) chunkCount = chunksFor(loose.length, looseSize);
+
+    final chunks = <Map<String, dynamic>>[];
+    for (var i = 0; i < chunkCount; i++) {
+      final chunk = <String, dynamic>{};
+      if (i == 0 && payload['shopProfile'] != null) chunk['shopProfile'] = payload['shopProfile'];
+      for (final e in sizes.entries) {
+        if (payload[e.key] is! List) continue;
+        if (e.key == 'inventoryTransactions') continue;
+        final list = payload[e.key] as List;
+        final start = i * e.value;
+        chunk[e.key] = start >= list.length
+            ? <dynamic>[]
+            : list.sublist(start, (start + e.value).clamp(0, list.length));
+      }
+      if (payload['inventoryTransactions'] is List) {
+        final start = i * looseSize;
+        chunk['inventoryTransactions'] = [
+          ...?tied[i],
+          if (start < loose.length) ...loose.sublist(start, (start + looseSize).clamp(0, loose.length)),
+        ];
+      }
+      chunks.add(chunk);
+    }
+    return chunks;
+  }
+
+  /// Folds the per-chunk server answers back into the single shape the rest
+  /// of the sync code already understands. Counts add up; the rejection and
+  /// stock-correction lists concatenate; the last quota snapshot wins.
+  @visibleForTesting
+  static Map<String, dynamic> mergeSyncResults(List<Map<String, dynamic>> results) {
+    if (results.length == 1) return results.first;
+    final received = <String, int>{};
+    final rejectedInvoices = <dynamic>[];
+    final stockCorrections = <dynamic>[];
+    var rejected = 0;
+    Object? quota;
+    for (final r in results) {
+      final rec = r['received'];
+      if (rec is Map) {
+        rec.forEach((k, v) => received[k as String] = (received[k] ?? 0) + (v as num).toInt());
+      }
+      rejected += (r['rejected'] as num?)?.toInt() ?? 0;
+      final ri = r['rejectedInvoices'];
+      if (ri is List) rejectedInvoices.addAll(ri);
+      final sc = r['stockCorrections'];
+      if (sc is List) stockCorrections.addAll(sc);
+      if (r['invoiceQuota'] != null) quota = r['invoiceQuota'];
+    }
+    return {
+      ...results.last,
+      'received': received,
+      'rejected': rejected,
+      'rejectedInvoices': rejectedInvoices,
+      'stockCorrections': stockCorrections,
+      'invoiceQuota': quota,
+    };
+  }
+
+  /// `stockCorrections` from the sync response -> {itemLocalId: stock}.
+  /// Tolerant of an older server that does not send the field.
+  @visibleForTesting
+  static Map<int, int> parseStockCorrections(Map<String, dynamic> result) {
+    final raw = result['stockCorrections'];
+    final out = <int, int>{};
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is Map && e['localId'] is num && e['stockQuantity'] is num) {
+          out[(e['localId'] as num).toInt()] = (e['stockQuantity'] as num).toInt();
+        }
+      }
+    }
+    return out;
   }
 
   /// Reads the server's per-invoice rejections. Falls back to the older
