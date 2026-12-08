@@ -188,6 +188,16 @@ class MemberApiClient {
     return data['token'] as String;
   }
 
+  /// The caller's ACTIVE memberships (`/api/user/auth/me`) - used to recover a
+  /// session whose token was issued before any business was selected.
+  Future<List<Map<String, dynamic>>> listMyMemberships(String token) async {
+    final response = await _sendWithRetry(() => _client
+        .get(Uri.parse('$_baseUrl/api/user/auth/me'), headers: _authHeaders(token))
+        .timeout(const Duration(seconds: 60)));
+    final data = _unwrap(response) as Map<String, dynamic>;
+    return (data['memberships'] as List? ?? const []).map((e) => e as Map<String, dynamic>).toList();
+  }
+
   dynamic _unwrap(http.Response response) {
     if (!_looksLikeJson(response.body)) {
       throw MemberApiException(

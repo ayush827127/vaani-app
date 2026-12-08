@@ -9,7 +9,12 @@ import '../models/usage_stat.dart';
 class ShopAuthResult {
   final String token;
   final Map<String, dynamic> shop;
-  const ShopAuthResult({required this.token, required this.shop});
+
+  /// Only sent by /register (QA-STAFF-01): a user session already bound to the
+  /// shop that was just registered, so staff features work immediately.
+  final String? userToken;
+  final String? activeShopId;
+  const ShopAuthResult({required this.token, required this.shop, this.userToken, this.activeShopId});
 }
 
 /// Thrown when the backend rejects the shop token (expired/invalid) so the
@@ -320,6 +325,8 @@ class SubscriptionApiClient {
     return ShopAuthResult(
       token: data['token'] as String,
       shop: data['shop'] as Map<String, dynamic>,
+      userToken: data['userToken'] as String?,
+      activeShopId: data['activeShopId'] as String?,
     );
   }
 }
