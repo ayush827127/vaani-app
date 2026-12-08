@@ -1,14 +1,12 @@
 import 'dart:math';
-import 'dart:ui' as ui;
+
+import '../../../core/utils/money.dart';
+import '../utils/checkout_math.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -19,7 +17,6 @@ import '../../../shared/models/cart_item.dart';
 import '../../../shared/models/customer.dart';
 import '../../../shared/models/invoice.dart';
 import '../../../shared/models/shop.dart';
-import '../../../shared/widgets/shop_logo_image.dart';
 import '../../../shared/widgets/customer_avatar.dart';
 import '../../auth/repositories/shop_repository.dart';
 import '../../customers/repositories/customer_repository.dart';
@@ -40,6 +37,8 @@ void showPaymentSheet({
   required double grandTotal,
   required String discountType,
   required double discountValue,
+  String taxOverrideType = 'none',
+  double taxOverrideValue = 0,
   required String initialPaymentMode,
   Customer? initialCustomer,
   required VoidCallback onSuccess,
@@ -59,6 +58,8 @@ void showPaymentSheet({
       grandTotal: grandTotal,
       discountType: discountType,
       discountValue: discountValue,
+      taxOverrideType: taxOverrideType,
+      taxOverrideValue: taxOverrideValue,
       initialPaymentMode: initialPaymentMode,
       initialCustomer: initialCustomer,
       onSuccess: onSuccess,
@@ -77,6 +78,8 @@ class PaymentBottomSheet extends StatefulWidget {
   final double grandTotal;
   final String discountType;
   final double discountValue;
+  final String taxOverrideType;
+  final double taxOverrideValue;
   final String initialPaymentMode;
   final Customer? initialCustomer;
   final VoidCallback onSuccess;
@@ -91,6 +94,8 @@ class PaymentBottomSheet extends StatefulWidget {
     required this.grandTotal,
     required this.discountType,
     required this.discountValue,
+    this.taxOverrideType = 'none',
+    this.taxOverrideValue = 0,
     required this.initialPaymentMode,
     this.initialCustomer,
     required this.onSuccess,
@@ -129,68 +134,32 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
 
   bool get _isWalkIn => _customer == null;
 
-  // Advance balance available on the customer account
-  double get _availableAdvance => _customer?.advanceBalance ?? 0;
+  // All money is derived in integer paise by CheckoutMath, so paying the
+  // displayed amount always clears it to exactly zero - no float residue can
+  // leave a phantom due or a false "partial" status.
+  int get _grandP => Money.toPaise(widget.grandTotal);
 
-  // Amount of advance to deduct from this bill (0 if walk-in or toggle off)
-  double get _advanceApplied =>
-      (!_isWalkIn && _applyAdvance && _availableAdvance > 0)
-          ? min(_availableAdvance, widget.grandTotal)
-          : 0;
+  CheckoutMath get _math => CheckoutMath(
+        grandTotal: widget.grandTotal,
+        customerAdvance: _customer?.advanceBalance ?? 0,
+        customerOutstanding: _customer?.totalOutstanding ?? 0,
+        applyAdvance: _applyAdvance,
+        isWalkIn: _isWalkIn,
+        receivedTyped: _isWalkIn ? null : double.tryParse(_receivedCtrl.text.replaceAll(',', '')),
+      );
 
-  // Net cash/UPI/card the customer still owes after advance
-  double get _netBillDue => max(0, widget.grandTotal - _advanceApplied);
-
-  // Unpaid amount carried over from the customer's earlier bills.
-  double get _previousDue => _customer?.totalOutstanding ?? 0;
-
-  // Everything the customer would need to pay to leave with nothing owed:
-  // this bill (after any advance applied) plus the previous due.
-  double get _totalPayable => _netBillDue + _previousDue;
-
-  // Physical amount the customer is actually handing over now — pre-filled
-  // with _totalPayable but freely editable: less leaves a remaining due,
-  // exactly that clears it, more is kept as advance.
-  double get _receivedFromCustomer {
-    if (_isWalkIn) return widget.grandTotal;
-    return max(0, double.tryParse(_receivedCtrl.text.replaceAll(',', '')) ?? _totalPayable);
-  }
-
-  // How much of this invoice remains unpaid
-  double get _pendingAmount =>
-      max(0.0, widget.grandTotal - _advanceApplied - _receivedFromCustomer);
-
-  // Physical cash beyond what's needed for this bill
-  double get _excessPayment =>
-      max(0.0, _receivedFromCustomer - _netBillDue);
-
-  // Portion of excess that reduces existing outstanding
-  double get _outstandingReduced =>
-      min(_excessPayment, _customer?.totalOutstanding ?? 0);
-
-  // Portion of excess beyond clearing outstanding → new advance credit
-  double get _newAdvanceFromOverpayment =>
-      _excessPayment - _outstandingReduced;
-
-  String get _status {
-    if (_pendingAmount == 0) return AppConstants.statusPaid;
-    if (_advanceApplied + _receivedFromCustomer > 0) return AppConstants.statusPartialPaid;
-    return AppConstants.statusPending;
-  }
-
-  // New outstanding = old − reduced + new pending from this bill
-  double get _newOutstanding {
-    if (_customer == null) return 0;
-    return max(0.0,
-        (_customer!.totalOutstanding - _outstandingReduced) + _pendingAmount);
-  }
-
-  // New advance = old − applied + any overpayment credit
-  double get _newAdvanceBalance {
-    if (_customer == null) return 0;
-    return max(0.0,
-        _customer!.advanceBalance - _advanceApplied + _newAdvanceFromOverpayment);
-  }
+  int get _advanceAppliedP => _math.advanceAppliedP;
+  double get _advanceApplied => _math.advanceApplied;
+  double get _previousDue => Money.round2(_customer?.totalOutstanding ?? 0);
+  double get _totalPayable => _math.totalPayable;
+  int get _receivedP => _math.receivedP;
+  double get _receivedFromCustomer => Money.fromPaise(_math.receivedP);
+  double get _pendingAmount => _math.pending;
+  double get _outstandingReduced => _math.outstandingReduced;
+  double get _newAdvanceFromOverpayment => Money.fromPaise(_math.newAdvanceFromOverpaymentP);
+  String get _status => _math.status;
+  double get _newOutstanding => _math.newOutstanding;
+  double get _newAdvanceBalance => _math.newAdvance;
 
   // Mixed: running total of individual fields
   double get _mixedCash => max(0, double.tryParse(_cashCtrl.text) ?? 0);
@@ -199,14 +168,8 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
   double get _mixedTotal => _mixedCash + _mixedUpi + _mixedCard;
   // For mixed mode the target is what the customer needs to physically pay
   double get _mixedTarget => _isWalkIn ? widget.grandTotal : _receivedFromCustomer;
-  bool get _mixedIsValid => (_mixedTotal - _mixedTarget).abs() < 0.01;
+  bool get _mixedIsValid => Money.toPaise(_mixedTotal) == Money.toPaise(_mixedTarget);
 
-  // UPI deep-link for QR in PDF
-  String? get _upiDeepLink {
-    final id = _shop?.upiId;
-    if (id == null || id.isEmpty) return null;
-    return 'upi://pay?pa=$id&pn=${Uri.encodeComponent(_shop!.name)}&am=${widget.grandTotal.toStringAsFixed(2)}&cu=INR';
-  }
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
@@ -216,12 +179,13 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     _customer = widget.initialCustomer;
     _method = widget.initialPaymentMode;
     // Default to net amount due after any available advance
-    final initialAdvance = widget.initialCustomer != null && _applyAdvance
-        ? min(widget.initialCustomer!.advanceBalance, widget.grandTotal)
-        : 0.0;
+    final initialAdvanceP = widget.initialCustomer != null && _applyAdvance
+        ? min(Money.toPaise(widget.initialCustomer!.advanceBalance), _grandP)
+        : 0;
     _receivedCtrl = TextEditingController(
-        text: (max(0, widget.grandTotal - initialAdvance) +
-                (widget.initialCustomer?.totalOutstanding ?? 0))
+        text: Money.fromPaise(_grandP -
+                initialAdvanceP +
+                Money.toPaise(widget.initialCustomer?.totalOutstanding ?? 0))
             .toStringAsFixed(2));
     _receivedCtrl.addListener(() => setState(() {
           _walkInPartialWarning = false;
@@ -309,7 +273,7 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     // effect — the invoice_number UNIQUE constraint stops a duplicate row,
     // but the user just sees a confusing failure for what was actually a
     // successful first submission.
-    if (_isProcessing) return;
+    if (_isProcessing || _success) return;
     if (!_validate()) return;
 
     // Walk-in partial payment guard
@@ -325,6 +289,7 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     setState(() => _isProcessing = true);
 
     String invoiceNum;
+    late final Invoice savedInvoice;
     try {
       final invoiceRepo = getIt<InvoiceRepository>();
 
@@ -353,9 +318,9 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       invoiceNum = await invoiceRepo.getNextInvoiceNumber(widget.shopId);
 
       // receivedAmount on the invoice = advance applied + cash/UPI/card towards this bill
-      final billCoveredByCustomer =
-          min(_receivedFromCustomer, _netBillDue);
-      final invoiceReceived = _advanceApplied + billCoveredByCustomer;
+      final billCoveredP = min(_receivedP, _grandP - _advanceAppliedP);
+      final billCoveredByCustomer = Money.fromPaise(billCoveredP);
+      final invoiceReceived = Money.fromPaise(_advanceAppliedP + billCoveredP);
 
       final invoice = Invoice(
         invoiceNumber: invoiceNum,
@@ -378,6 +343,9 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
         paymentMode: _method,
         status: _status,
         isVoiceCreated: isVoiceOrigin,
+        calcVersion: 1,
+        taxOverrideType: widget.taxOverrideType,
+        taxOverrideValue: widget.taxOverrideValue,
         createdAt: DateTime.now(),
       );
 
@@ -398,6 +366,7 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       // Invoice + items + stock deduction + customer balance + payment
       // ledger, all in one database transaction — either the whole sale
       // commits or none of it does.
+      savedInvoice = invoice;
       await invoiceRepo.createInvoice(
         invoice: invoice,
         cartItems: widget.cartItems,
@@ -426,23 +395,39 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     // (PDF generation, printing) must not be reported as "bill failed", or a
     // shopkeeper retrying in response would create a second, duplicate sale
     // for the same cart.
+    final router = GoRouter.of(context);
     if (mounted) setState(() { _isProcessing = false; _success = true; });
     await Future.delayed(const Duration(milliseconds: 600));
 
+    // Snapshot before onSuccess clears the cart.
+    final cartSnapshot = List<CartItem>.of(widget.cartItems);
+    final customerSnapshot = _customer;
     if (mounted) {
       Navigator.pop(context);
       widget.onSuccess();
     }
 
-    try {
-      final pdfBytes = await _buildPdf(invoiceNum: invoiceNum);
-      await Printing.layoutPdf(onLayout: (_) async => pdfBytes);
-    } catch (e) {
-      debugPrint('[Checkout] Sale $invoiceNum saved, but PDF/print failed: $e');
-      // The sale sheet is already dismissed by this point — nothing left to
-      // update in this widget. The bill is safely saved and can be reprinted
-      // from Bills > invoice detail at any time.
-    }
+    // Show the saved invoice. The sale is already committed, so nothing
+    // here can fail the bill; the invoice can always be reopened from Bills.
+    router.push('/billing/invoice', extra: <String, dynamic>{
+      'alreadySaved': true,
+      'invoiceNumber': invoiceNum,
+      'cart': cartSnapshot,
+      'customer': customerSnapshot,
+      'invoiceDate': savedInvoice.createdAt,
+      'subtotal': widget.subtotal,
+      'gstAmount': widget.gstAmount,
+      'discountAmount': widget.discountAmount,
+      'grandTotal': widget.grandTotal,
+      'discountType': widget.discountType,
+      'discountValue': widget.discountValue,
+      'paymentMode': _method,
+      'status': savedInvoice.status,
+      'pendingAmount': savedInvoice.pendingAmount,
+      'receivedAmount': savedInvoice.receivedAmount,
+      'previousDue': savedInvoice.previousDue,
+      'shopId': widget.shopId,
+    });
   }
 
   /// One combined dialog for the one combined cap — previously there were
@@ -478,386 +463,6 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
         ],
       ),
     );
-  }
-
-  // ── PDF Builder ────────────────────────────────────────────────────────────
-  // Uses the same unified A4 template as InvoicePreviewScreen so both paths
-  // produce identical invoices.
-
-  Future<Uint8List> _buildPdf({required String invoiceNum}) async {
-    final l10n = context.l10n;
-    final doc = pw.Document();
-
-    // ── Fonts ─────────────────────────────────────────────────────────────────
-    pw.Font regular = pw.Font.helvetica();
-    pw.Font bold = pw.Font.helveticaBold();
-    try {
-      regular = await PdfGoogleFonts.notoSansRegular();
-      bold = await PdfGoogleFonts.notoSansBold();
-    } catch (_) {}
-
-    // ── Shop logo ─────────────────────────────────────────────────────────────
-    pw.MemoryImage? shopLogoImage;
-    final logoBytes =
-        await fetchShopLogoBytes(logoPath: _shop?.logoPath, logoUrl: _shop?.logoUrl);
-    if (logoBytes != null) {
-      shopLogoImage = pw.MemoryImage(logoBytes);
-    }
-
-    // ── UPI QR ────────────────────────────────────────────────────────────────
-    pw.MemoryImage? qrImg;
-    if (_method == 'upi' || (_method == 'mixed' && _mixedUpi > 0)) {
-      final link = _upiDeepLink;
-      if (link != null) {
-        final painter = QrPainter(
-          data: link,
-          version: QrVersions.auto,
-          eyeStyle: const QrEyeStyle(
-              eyeShape: QrEyeShape.square, color: Color(0xFF000000)),
-          dataModuleStyle: const QrDataModuleStyle(
-              dataModuleShape: QrDataModuleShape.square,
-              color: Color(0xFF000000)),
-        );
-        final imgData =
-            await painter.toImageData(300, format: ui.ImageByteFormat.png);
-        if (imgData != null) {
-          qrImg = pw.MemoryImage(imgData.buffer.asUint8List());
-        }
-      }
-    }
-
-    // ── Date + 12-hour time ───────────────────────────────────────────────────
-    final now = DateTime.now();
-    final hour12 =
-        now.hour > 12 ? now.hour - 12 : (now.hour == 0 ? 12 : now.hour);
-    final timeStr =
-        '${hour12.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}'
-        ' ${now.hour >= 12 ? 'PM' : 'AM'}';
-
-    // ── Styling constants ─────────────────────────────────────────────────────
-    const kLabelSize = 10.0;
-    const kSummarySize = 11.0;
-    const kBorderColor = PdfColors.grey400;
-    const kHeaderBg = PdfColors.grey100;
-
-    // ── Local helpers (identical to InvoicePreviewScreen) ─────────────────────
-
-    pw.Widget cell(
-      String text, {
-      bool isBold = false,
-      pw.TextAlign align = pw.TextAlign.left,
-      bool isHeader = false,
-    }) {
-      return pw.Container(
-        color: isHeader ? kHeaderBg : null,
-        padding: const pw.EdgeInsets.symmetric(horizontal: 7, vertical: 6),
-        child: pw.Text(
-          text,
-          textAlign: align,
-          style: pw.TextStyle(
-            fontSize: kLabelSize,
-            fontWeight: isBold ? pw.FontWeight.bold : pw.FontWeight.normal,
-          ),
-        ),
-      );
-    }
-
-    pw.Widget infoRow(String label, String value) {
-      return pw.Padding(
-        padding: const pw.EdgeInsets.only(bottom: 4),
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            pw.SizedBox(
-              width: 80,
-              child: pw.Text(label,
-                  style: const pw.TextStyle(
-                      fontSize: kLabelSize, color: PdfColors.grey700)),
-            ),
-            pw.Text(':',
-                style: const pw.TextStyle(
-                    fontSize: kLabelSize, color: PdfColors.grey700)),
-            pw.SizedBox(width: 6),
-            pw.Expanded(
-              child: pw.Text(value,
-                  style: const pw.TextStyle(fontSize: kLabelSize)),
-            ),
-          ],
-        ),
-      );
-    }
-
-    pw.Widget summaryRow(
-      String label,
-      String value, {
-      bool isBold = false,
-      double fontSize = kSummarySize,
-    }) {
-      return pw.Padding(
-        padding: const pw.EdgeInsets.symmetric(vertical: 3),
-        child: pw.Row(
-          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-          children: [
-            pw.Text(label,
-                style: pw.TextStyle(
-                    fontSize: fontSize,
-                    fontWeight:
-                        isBold ? pw.FontWeight.bold : pw.FontWeight.normal)),
-            pw.Text(value,
-                style: pw.TextStyle(
-                    fontSize: fontSize,
-                    fontWeight:
-                        isBold ? pw.FontWeight.bold : pw.FontWeight.normal)),
-          ],
-        ),
-      );
-    }
-
-    // ── Build document ────────────────────────────────────────────────────────
-    doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        theme: pw.ThemeData.withFont(base: regular, bold: bold),
-        margin: const pw.EdgeInsets.symmetric(horizontal: 40, vertical: 32),
-        build: (pw.Context ctx) => [
-          // ── Shop header ─────────────────────────────────────────────────────
-          if (shopLogoImage != null) ...[
-            pw.Center(
-              child: pw.ClipOval(
-                child: pw.Image(shopLogoImage,
-                    width: 70, height: 70, fit: pw.BoxFit.cover),
-              ),
-            ),
-            pw.SizedBox(height: 8),
-          ],
-          pw.Center(
-            child: pw.Text(
-              _shop?.name ?? l10n.shopFallback,
-              style:
-                  pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold),
-            ),
-          ),
-          if (_shop?.ownerName != null && _shop!.ownerName.isNotEmpty)
-            pw.Center(
-              child: pw.Text(_shop!.ownerName,
-                  style: const pw.TextStyle(
-                      fontSize: 12, color: PdfColors.grey800)),
-            ),
-          if (_shop?.address != null) ...[
-            pw.SizedBox(height: 2),
-            pw.Center(
-              child: pw.Text(
-                'Address: ${_shop!.address!}',
-                style: const pw.TextStyle(
-                    fontSize: 10, color: PdfColors.grey700),
-                textAlign: pw.TextAlign.center,
-              ),
-            ),
-          ],
-          if (_shop?.phone != null && _shop!.phone.isNotEmpty)
-            pw.Center(
-              child: pw.Text('Phone: ${_shop!.phone}',
-                  style: const pw.TextStyle(
-                      fontSize: 10, color: PdfColors.grey700)),
-            ),
-          if (_shop?.gstNumber != null)
-            pw.Center(
-              child: pw.Text('GSTIN: ${_shop!.gstNumber!}',
-                  style: const pw.TextStyle(
-                      fontSize: 10, color: PdfColors.grey700)),
-            ),
-          pw.SizedBox(height: 10),
-          pw.Divider(thickness: 1.5, color: PdfColors.grey700),
-
-          // ── Invoice meta (two-column) ────────────────────────────────────────
-          pw.SizedBox(height: 8),
-          pw.Row(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    infoRow('Invoice No', invoiceNum),
-                    infoRow('Date', AppFormatters.formatDate(now)),
-                    infoRow('Time', timeStr),
-                  ],
-                ),
-              ),
-              pw.Expanded(
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    infoRow('Customer',
-                        _customer?.name ?? AppConstants.defaultCustomerName),
-                    if (_customer?.phone != null)
-                      infoRow('Phone', _customer!.phone!),
-                    infoRow('Payment', localizedPaymentMode(l10n, _method)),
-                    infoRow(
-                        'Status',
-                        _pendingAmount <= 0
-                            ? 'PAID'
-                            : (_advanceApplied + _receivedFromCustomer > 0
-                                ? 'PARTIAL PAID'
-                                : 'PENDING')),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 8),
-          pw.Divider(thickness: 0.5, color: PdfColors.grey400),
-
-          // ── Items table ──────────────────────────────────────────────────────
-          pw.SizedBox(height: 4),
-          pw.Table(
-            defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-            border: pw.TableBorder.all(color: kBorderColor, width: 0.5),
-            columnWidths: const {
-              0: pw.FlexColumnWidth(4),
-              1: pw.FixedColumnWidth(36),
-              2: pw.FixedColumnWidth(70),
-              3: pw.FixedColumnWidth(70),
-            },
-            children: [
-              pw.TableRow(children: [
-                cell(l10n.itemHeader, isBold: true, isHeader: true),
-                cell(l10n.qtyHeader,
-                    isBold: true,
-                    align: pw.TextAlign.center,
-                    isHeader: true),
-                cell(l10n.rateHeader,
-                    isBold: true,
-                    align: pw.TextAlign.right,
-                    isHeader: true),
-                cell(l10n.totalHeader,
-                    isBold: true,
-                    align: pw.TextAlign.right,
-                    isHeader: true),
-              ]),
-              ...widget.cartItems.map(
-                (item) => pw.TableRow(children: [
-                  cell(item.item.name),
-                  cell('${item.quantity}', align: pw.TextAlign.center),
-                  cell(
-                    'Rs.${item.item.sellingPrice.toStringAsFixed(2)}',
-                    align: pw.TextAlign.right,
-                  ),
-                  cell(
-                    'Rs.${item.lineTotal.toStringAsFixed(2)}',
-                    align: pw.TextAlign.right,
-                  ),
-                ]),
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 4),
-          pw.Divider(thickness: 0.5, color: PdfColors.grey400),
-
-          // ── Summary ──────────────────────────────────────────────────────────
-          pw.SizedBox(height: 4),
-          summaryRow(l10n.subtotal,
-              'Rs.${widget.subtotal.toStringAsFixed(2)}'),
-          if (widget.discountAmount > 0)
-            summaryRow(l10n.discount,
-                '-Rs.${widget.discountAmount.toStringAsFixed(2)}'),
-          if (widget.gstAmount > 0)
-            summaryRow(
-                l10n.gst, 'Rs.${widget.gstAmount.toStringAsFixed(2)}'),
-          pw.Divider(thickness: 1, color: PdfColors.grey500),
-          summaryRow(
-            l10n.grandTotal,
-            'Rs.${widget.grandTotal.toStringAsFixed(2)}',
-            isBold: true,
-            fontSize: 13,
-          ),
-
-          // Received / Pending (partial payment)
-          if (_pendingAmount > 0) ...[
-            pw.SizedBox(height: 4),
-            summaryRow(
-                l10n.received,
-                'Rs.${(widget.grandTotal - _pendingAmount).toStringAsFixed(2)}'),
-            summaryRow(
-                l10n.pending, 'Rs.${_pendingAmount.toStringAsFixed(2)}'),
-          ],
-
-          // Mixed payment split
-          if (_method == 'mixed') ...[
-            pw.SizedBox(height: 4),
-            pw.Text(l10n.paymentSplitLabel,
-                style: pw.TextStyle(
-                    fontWeight: pw.FontWeight.bold, fontSize: 10)),
-            if (_mixedCash > 0)
-              summaryRow(
-                  '  ${l10n.cash}', 'Rs.${_mixedCash.toStringAsFixed(2)}'),
-            if (_mixedUpi > 0)
-              summaryRow(
-                  '  ${l10n.upi}', 'Rs.${_mixedUpi.toStringAsFixed(2)}'),
-            if (_mixedCard > 0)
-              summaryRow(
-                  '  ${l10n.card}', 'Rs.${_mixedCard.toStringAsFixed(2)}'),
-          ],
-
-          pw.SizedBox(height: 6),
-          pw.Divider(thickness: 1.5, color: PdfColors.grey700),
-
-          // ── UPI QR code ──────────────────────────────────────────────────────
-          if (qrImg != null) ...[
-            pw.SizedBox(height: 10),
-            pw.Center(
-              child: pw.Text(
-                l10n.scanToPayUpi,
-                style: pw.TextStyle(
-                    fontWeight: pw.FontWeight.bold, fontSize: 12),
-              ),
-            ),
-            pw.SizedBox(height: 8),
-            pw.Center(child: pw.Image(qrImg, width: 110, height: 110)),
-            pw.SizedBox(height: 4),
-            pw.Center(
-              child: pw.Text(
-                _shop?.upiId ?? '',
-                style: const pw.TextStyle(
-                    fontSize: 10, color: PdfColors.grey700),
-              ),
-            ),
-            pw.Center(
-              child: pw.Text(
-                'Amount: Rs.${widget.grandTotal.toStringAsFixed(2)}',
-                style: const pw.TextStyle(fontSize: 10),
-              ),
-            ),
-            pw.SizedBox(height: 8),
-            pw.Divider(thickness: 0.5, color: PdfColors.grey400),
-          ],
-
-          // ── Footer ───────────────────────────────────────────────────────────
-          pw.SizedBox(height: 12),
-          pw.Center(
-            child: pw.Text(
-              l10n.thankYouShopping,
-              style: pw.TextStyle(
-                  fontSize: 12, fontWeight: pw.FontWeight.bold),
-            ),
-          ),
-          pw.Center(
-            child: pw.Text('Visit us again!',
-                style: const pw.TextStyle(
-                    fontSize: 10, color: PdfColors.grey700)),
-          ),
-          pw.SizedBox(height: 4),
-          pw.Center(
-            child: pw.Text(l10n.generatedByVaani,
-                style: const pw.TextStyle(
-                    fontSize: 9, color: PdfColors.grey500)),
-          ),
-          pw.SizedBox(height: 8),
-        ],
-      ),
-    );
-
-    return Uint8List.fromList(await doc.save());
   }
 
   // ── Helpers ────────────────────────────────────────────────────────────────

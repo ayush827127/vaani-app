@@ -110,6 +110,8 @@ flutter:
     - assets/images/
     - assets/lottie/
     - assets/icon/banner.jpeg
+    - assets/icon/logo.png
+    - assets/fonts/
 
 # Run `dart run flutter_launcher_icons` after changing anything here to
 # regenerate the actual per-platform icon files.
@@ -119,5 +121,5 @@ flutter_launcher_icons:
   image_path: "assets/icon/icon_square.png"
   min_sdk_android: 21
   remove_alpha_ios: true
-  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_background: "#8530FC"
   adaptive_icon_foreground: "assets/icon/icon_adaptive_fg.png"

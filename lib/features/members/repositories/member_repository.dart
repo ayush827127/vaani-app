@@ -48,9 +48,31 @@ class MemberRepository {
   /// Never throws: a failure here must never block or surface an error
   /// during the existing login flow, exactly like
   /// SubscriptionRepository.refreshStatus's own "silently no-ops" pattern.
+  // One /api/user/auth/login per OTP token. The server treats an otpToken as
+  // single-use per endpoint (replay protection), and the login screen needs
+  // the user session from two places - so they share the one call (and its
+  // result) instead of each calling the endpoint. A failed attempt is not
+  // cached, so a later retry still works (the server hands the use back).
+  String? _loginToken;
+  Future<UserAuthResult>? _loginFuture;
+
+  Future<UserAuthResult> _loginAsUserOnce(String phone, String otpToken) {
+    if (_loginToken == otpToken && _loginFuture != null) return _loginFuture!;
+    _loginToken = otpToken;
+    final f = _client.loginAsUser(phone, otpToken);
+    _loginFuture = f;
+    f.then<void>((_) {}, onError: (Object _) {
+      if (identical(_loginFuture, f)) {
+        _loginToken = null;
+        _loginFuture = null;
+      }
+    });
+    return f;
+  }
+
   Future<void> ensureUserSession(String phone, String otpToken) async {
     try {
-      final result = await _client.loginAsUser(phone, otpToken);
+      final result = await _loginAsUserOnce(phone, otpToken);
       await _cacheSession(result.token, result.activeShopId);
     } catch (e) {
       debugPrint('[MemberRepository] ensureUserSession failed (non-fatal): $e');
@@ -65,7 +87,7 @@ class MemberRepository {
   /// today's existing behavior.
   Future<PendingInvitationsCheck> checkForPendingInvitations(String phone, String otpToken) async {
     try {
-      final result = await _client.loginAsUser(phone, otpToken);
+      final result = await _loginAsUserOnce(phone, otpToken);
       await _cacheSession(result.token, result.activeShopId);
       final invitations = await _client.listMyInvitations(result.token);
       final memberships = result.memberships.map(Membership.fromJson).toList();

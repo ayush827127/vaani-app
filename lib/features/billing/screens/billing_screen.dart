@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/utils/money.dart';
 import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -295,48 +296,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
   }
 
-  double _calcDiscount(double subtotal) {
-    double raw;
-    if (_discountType == 'percent') {
-      raw = subtotal * _discountValue / 100;
-    } else if (_discountType == 'flat') {
-      raw = _discountValue;
-    } else {
-      raw = 0;
-    }
-    // A discount can never exceed the bill it's applied to (and never goes
-    // negative) — otherwise GST would be charged on a negative taxable
-    // value and the grand total could go negative.
-    if (raw < 0) return 0;
-    if (raw > subtotal) return subtotal;
-    return raw;
-  }
-
-  // GST is charged on the post-discount taxable value, not the sticker
-  // price — the discount is spread across items proportionally to their
-  // share of the pre-discount subtotal, then each item is taxed at its own
-  // GST rate on what's left. Must be called with a [discount] already
-  // clamped to [0, subtotal] (see _calcDiscount).
-  double _calcGst(List<CartItem> items, double subtotal, double discount) {
-    if (subtotal <= 0) return 0;
-    final discountRatio = discount / subtotal;
-    return items.fold<double>(
-        0, (s, c) => s + c.lineTotal * (1 - discountRatio) * c.item.gstRate / 100);
-  }
-
-  // The actual tax charged on this bill — the auto-computed GST above,
-  // unless the seller has manually overridden it via the Tax control next to
-  // Add Discount (same percent-or-flat shape as a discount, applied to the
-  // post-discount taxable value). Item GST rates themselves are never
-  // changed by this — only what this one bill charges.
-  double _effectiveGst(List<CartItem> items, double subtotal, double discount) {
-    if (_taxOverrideType == 'none') return _calcGst(items, subtotal, discount);
-    final taxable = subtotal - discount;
-    final raw = _taxOverrideType == 'percent'
-        ? taxable * _taxOverrideValue / 100
-        : _taxOverrideValue;
-    return raw < 0 ? 0 : raw;
-  }
+  // Single source of truth for the bill: integer-paise arithmetic shared with
+  // the server (lib/core/utils/money.dart). Discount is clamped to
+  // [0, subtotal], spread across items by largest remainder, GST is charged
+  // per rate slab on the post-discount value and rounded once per slab, and
+  // the payable is subtotal - discount + GST — already exactly 2 decimals.
+  InvoiceTotals _totals(List<CartItem> cart) => Money.computeInvoice(
+        [for (final c in cart) MoneyLine(c.effectivePrice, c.quantity, c.item.gstRate)],
+        discountType: _discountType,
+        discountValue: _discountValue,
+        taxOverrideType: _taxOverrideType,
+        taxOverrideValue: _taxOverrideValue,
+      );
 
   void _showCartSheet() {
     showModalBottomSheet(
@@ -511,11 +482,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
         }
         final cart = ref.read(cartProvider);
         if (cart.isNotEmpty) {
-          final n = ref.read(cartProvider.notifier);
-          final subtotal = n.subtotal;
-          final discount = _calcDiscount(subtotal);
-          final gst = _effectiveGst(cart, subtotal, discount);
-          final grandTotal = subtotal - discount + gst;
+          final grandTotal = Money.fromPaise(_totals(cart).grandTotal);
           buffer.write(' Total is ${_speakableCurrency(grandTotal)}.');
         }
         _tts.speak(buffer.toString());
@@ -633,33 +600,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     }
   }
 
-  /// Opens the OS Contacts app's own picker and fills [nameCtrl]/[phoneCtrl]
-  /// from whichever contact was chosen — exact mirror of
-  /// CustomerListScreen._pickFromContacts (including why READ_CONTACTS must
-  /// be requested *before* calling openExternalPick: the plugin's native
-  /// "select" call does a direct ContentResolver query with no permission
-  /// check of its own, which throws an uncaught SecurityException — a hard
-  /// crash, not a catchable Dart exception — without it).
-  Future<void> _pickFromContacts(
-    TextEditingController nameCtrl,
-    TextEditingController phoneCtrl,
-  ) async {
-    final granted = await PermissionService.requestContacts(context);
-    if (!granted || !mounted) return;
-    try {
-      final contact = await FlutterContacts.openExternalPick();
-      if (contact == null) return;
-      nameCtrl.text = contact.displayName;
-      if (contact.phones.isNotEmpty) {
-        final phone = contact.phones.first;
-        final raw = phone.normalizedNumber.isNotEmpty ? phone.normalizedNumber : phone.number;
-        phoneCtrl.text = cleanContactPhoneNumber(raw) ?? raw;
-      }
-    } catch (e) {
-      debugPrint('[BillingScreen] contact pick failed: $e');
-    }
-  }
-
   /// Shows the add-customer dialog pre-filled with [name]/[phone] (both
   /// optional — the customer picker's "Add New Customer" entry calls this
   /// with neither), persists the result, and returns the saved Customer, or
@@ -668,82 +608,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   /// different side effects around the result (see _showAddCustomerDialog
   /// below and _selectCustomer's handling of the picker's sentinel).
   Future<Customer?> _addCustomerDialog({String name = '', String? phone}) async {
-    final nameCtrl = TextEditingController(text: name);
-    final phoneCtrl = TextEditingController(text: phone ?? '');
-
-    final shouldAdd = await showDialog<bool>(
+    // The dialog is its own StatefulWidget that owns (and disposes) its
+    // TextEditingControllers. Disposing them here right after showDialog
+    // returns raced the dialog's exit animation, which was still building
+    // the TextFields — the cause of the _dependents.isEmpty assertion.
+    final result = await showDialog<({String name, String phone})>(
       context: context,
-      builder: (ctx) {
-        // Use ctx (the dialog's BuildContext) for all InheritedWidget lookups
-        // to avoid registering stale dependencies on the parent element.
-        final c = ctx.colors;
-        return AlertDialog(
-          backgroundColor: c.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Row(
-            children: [
-              Expanded(
-                child: Text(name.isEmpty ? 'Add Customer' : 'Customer Not Found',
-                    style: TextStyle(color: c.textPrimary)),
-              ),
-              IconButton(
-                onPressed: () => _pickFromContacts(nameCtrl, phoneCtrl),
-                icon: const Icon(Icons.contacts_rounded),
-                tooltip: context.l10n.pickFromContacts,
-                color: AppColors.primaryLight,
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (name.isNotEmpty) ...[
-                Text('Add as new customer?',
-                    style: TextStyle(color: c.textSecondary, fontSize: 14)),
-                const SizedBox(height: 16),
-              ],
-              TextField(
-                controller: nameCtrl,
-                autofocus: name.isEmpty,
-                decoration: InputDecoration(
-                  labelText: 'Name',
-                  labelStyle: TextStyle(color: c.textSecondary),
-                ),
-                style: TextStyle(color: c.textPrimary),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: phoneCtrl,
-                decoration: InputDecoration(
-                  labelText: 'Phone',
-                  labelStyle: TextStyle(color: c.textSecondary),
-                ),
-                style: TextStyle(color: c.textPrimary),
-                keyboardType: TextInputType.phone,
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Cancel', style: TextStyle(color: c.textSecondary)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Add Customer',
-                  style: TextStyle(color: AppColors.primaryLight)),
-            ),
-          ],
-        );
-      },
+      builder: (_) => _AddCustomerDialog(initialName: name, initialPhone: phone ?? ''),
     );
-
-    final enteredName = nameCtrl.text.trim();
-    final enteredPhone = phoneCtrl.text.trim();
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
-    if (shouldAdd != true || !mounted) return null;
+    final shouldAdd = result != null;
+    final enteredName = result?.name.trim() ?? '';
+    final enteredPhone = result?.phone.trim() ?? '';
+    if (!shouldAdd || !mounted) return null;
 
     final finalName = enteredName.isEmpty ? name.trim() : enteredName;
     if (finalName.isEmpty) {
@@ -887,11 +763,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
           backgroundColor: context.colors.danger));
       return;
     }
-    final n = ref.read(cartProvider.notifier);
-    final subtotal = n.subtotal;
-    final discount = _calcDiscount(subtotal);
-    final gst = _effectiveGst(cart, subtotal, discount);
-    final grandTotal = subtotal - discount + gst;
+    final totals = _totals(cart);
+    final subtotal = Money.fromPaise(totals.subtotal);
+    final discount = Money.fromPaise(totals.discount);
+    final gst = Money.fromPaise(totals.gst);
+    final grandTotal = Money.fromPaise(totals.grandTotal);
 
     // _selectedCustomer (and _customers) are snapshots from when the screen
     // opened or the customer was picked — a due added or collected since
@@ -923,6 +799,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
       grandTotal: grandTotal,
       discountType: _discountType,
       discountValue: _discountValue,
+      taxOverrideType: _taxOverrideType,
+      taxOverrideValue: _taxOverrideValue,
       initialPaymentMode: _paymentMode,
       initialCustomer: _selectedCustomer,
       onSuccess: () async {
@@ -1061,11 +939,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
     final pttRecording = ref.watch(pttRecordingProvider);
     final partialTranscript = ref.watch(pttPartialTranscriptProvider);
     final showPttOverlay = pttRecording || _isPttProcessing;
-    final n = ref.read(cartProvider.notifier);
-    final subtotal = n.subtotal;
-    final discount = _calcDiscount(subtotal);
-    final gst = _effectiveGst(cart, subtotal, discount);
-    final total = subtotal - discount + gst;
+    final totals = _totals(cart);
+    final subtotal = Money.fromPaise(totals.subtotal);
+    final discount = Money.fromPaise(totals.discount);
+    final gst = Money.fromPaise(totals.gst);
+    final total = Money.fromPaise(totals.grandTotal);
     final cartQtyMap = {for (final c in cart) c.item.id!: c.quantity};
     final cartOverrideMap = {
       for (final c in cart)
@@ -3577,6 +3455,112 @@ class _PTTOverlay extends StatelessWidget {
                 ),
               ],
             ),
+    );
+  }
+}
+
+class _AddCustomerDialog extends StatefulWidget {
+  final String initialName;
+  final String initialPhone;
+  const _AddCustomerDialog({required this.initialName, required this.initialPhone});
+
+  @override
+  State<_AddCustomerDialog> createState() => _AddCustomerDialogState();
+}
+
+class _AddCustomerDialogState extends State<_AddCustomerDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialName);
+    _phoneCtrl = TextEditingController(text: widget.initialPhone);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    super.dispose();
+  }
+
+  /// Opens the OS Contacts picker and fills the fields. READ_CONTACTS must be
+  /// requested *before* openExternalPick: the plugin's native select call does
+  /// a direct ContentResolver query with no permission check, and throws an
+  /// uncatchable SecurityException without it.
+  Future<void> _pickFromContacts() async {
+    final granted = await PermissionService.requestContacts(context);
+    if (!granted || !mounted) return;
+    try {
+      final contact = await FlutterContacts.openExternalPick();
+      if (contact == null || !mounted) return;
+      _nameCtrl.text = contact.displayName;
+      if (contact.phones.isNotEmpty) {
+        final phone = contact.phones.first;
+        final raw = phone.normalizedNumber.isNotEmpty ? phone.normalizedNumber : phone.number;
+        _phoneCtrl.text = cleanContactPhoneNumber(raw) ?? raw;
+      }
+    } catch (e) {
+      debugPrint('[BillingScreen] contact pick failed: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final hasName = widget.initialName.isNotEmpty;
+    return AlertDialog(
+      backgroundColor: c.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(hasName ? 'Customer Not Found' : 'Add Customer',
+                style: TextStyle(color: c.textPrimary)),
+          ),
+          IconButton(
+            onPressed: _pickFromContacts,
+            icon: const Icon(Icons.contacts_rounded),
+            tooltip: context.l10n.pickFromContacts,
+            color: AppColors.primaryLight,
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hasName) ...[
+            Text('Add as new customer?', style: TextStyle(color: c.textSecondary, fontSize: 14)),
+            const SizedBox(height: 16),
+          ],
+          TextField(
+            controller: _nameCtrl,
+            autofocus: !hasName,
+            decoration: InputDecoration(labelText: 'Name', labelStyle: TextStyle(color: c.textSecondary)),
+            style: TextStyle(color: c.textPrimary),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _phoneCtrl,
+            decoration: InputDecoration(labelText: 'Phone', labelStyle: TextStyle(color: c.textSecondary)),
+            style: TextStyle(color: c.textPrimary),
+            keyboardType: TextInputType.phone,
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('Cancel', style: TextStyle(color: c.textSecondary)),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, (name: _nameCtrl.text, phone: _phoneCtrl.text)),
+          child: const Text('Add Customer', style: TextStyle(color: AppColors.primaryLight)),
+        ),
+      ],
     );
   }
 }

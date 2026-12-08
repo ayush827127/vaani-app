@@ -360,6 +360,103 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 21) {
+      // P0 (QA-FIN-01 / QA-SYNC-01..04): money normalised to whole paise,
+      // invoice calc version + tax override, persistent sync state.
+      final invoicesTable = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='invoices'");
+      if (invoicesTable.isNotEmpty) {
+        final cols = (await db.rawQuery("PRAGMA table_info(invoices)"))
+            .map((c) => c['name'] as String)
+            .toSet();
+        Future<void> addCol(String name, String ddl) async {
+          if (!cols.contains(name)) await db.execute('ALTER TABLE invoices ADD COLUMN $name $ddl');
+        }
+        await addCol('calc_version', 'INTEGER NOT NULL DEFAULT 0');
+        await addCol('tax_override_type', "TEXT NOT NULL DEFAULT 'none'");
+        await addCol('tax_override_value', 'REAL NOT NULL DEFAULT 0');
+        await addCol('sync_status', "TEXT NOT NULL DEFAULT 'pending'");
+        await addCol('sync_error_code', 'TEXT');
+        await addCol('sync_error_message', 'TEXT');
+        await addCol('conflict_at', 'TEXT');
+
+        // Legacy float residue (e.g. 10.5105 / pending 0.0005) -> 2 decimals,
+        // so a bill the customer fully paid can never show a phantom due.
+        // Only columns that exist (some synthetic legacy test fixtures are
+        // narrower than a real device schema).
+        final allCols = (await db.rawQuery("PRAGMA table_info(invoices)"))
+            .map((c) => c['name'] as String)
+            .toSet();
+        for (final col in const [
+          'subtotal', 'discount_amount', 'gst_amount', 'grand_total',
+          'received_amount', 'pending_amount', 'previous_due',
+        ]) {
+          if (allCols.contains(col)) {
+            await db.execute('UPDATE invoices SET $col = ROUND($col, 2)');
+          }
+        }
+        // A "partial" bill whose remaining due rounds to nothing is simply paid.
+        if (allCols.contains('pending_amount') && allCols.contains('status')) {
+          await db.execute('''
+            UPDATE invoices SET pending_amount = 0, status = 'paid'
+            WHERE status = 'partial_paid' AND pending_amount < 0.005
+          ''');
+        }
+      }
+      final custTable = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='customers'");
+      if (custTable.isNotEmpty) {
+        final cc = (await db.rawQuery("PRAGMA table_info(customers)"))
+            .map((c) => c['name'] as String)
+            .toSet();
+        for (final col in const ['total_outstanding', 'advance_balance']) {
+          if (cc.contains(col)) {
+            await db.execute(
+                'UPDATE customers SET $col = CASE WHEN ROUND($col, 2) < 0.005 THEN 0 ELSE ROUND($col, 2) END');
+          }
+        }
+        if (cc.contains('total_purchases')) {
+          await db.execute('UPDATE customers SET total_purchases = ROUND(total_purchases, 2)');
+        }
+      }
+
+      // Ledger rows get the same 2-decimal treatment, then each customer's due
+      // is aligned to their ledger - but ONLY when the gap is pure rounding
+      // noise (<= 1 paisa per row + 1 paisa); a bigger gap is real data and is
+      // left untouched. Mirrors the backend migration 20261209000000.
+      final payTable = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='payment_transactions'");
+      if (payTable.isNotEmpty && custTable.isNotEmpty) {
+        final pc = (await db.rawQuery("PRAGMA table_info(payment_transactions)"))
+            .map((c) => c['name'] as String)
+            .toSet();
+        final cc2 = (await db.rawQuery("PRAGMA table_info(customers)"))
+            .map((c) => c['name'] as String)
+            .toSet();
+        for (final col in const ['amount', 'customer_outstanding_before', 'customer_advance_before']) {
+          if (pc.contains(col)) {
+            await db.execute('UPDATE payment_transactions SET $col = ROUND($col, 2) WHERE $col IS NOT NULL');
+          }
+        }
+        if (pc.contains('amount') && pc.contains('type') && pc.contains('customer_id') &&
+            cc2.contains('total_outstanding')) {
+          final live = pc.contains('deleted_at') ? 'AND p.deleted_at IS NULL' : '';
+          const delta =
+              "CASE WHEN p.type IN ('invoice_due','manual_credit') THEN p.amount "
+              "WHEN p.type IN ('outstanding_collection','invoice_due_reversal') THEN -p.amount ELSE 0 END";
+          final ledger = 'SELECT ROUND(SUM($delta), 2) FROM payment_transactions p '
+              'WHERE p.customer_id = customers.id $live';
+          final rows = 'SELECT COUNT(*) FROM payment_transactions p '
+              'WHERE p.customer_id = customers.id $live';
+          await db.execute('''
+            UPDATE customers SET total_outstanding = MAX(0, ($ledger))
+            WHERE ($rows) > 0
+              AND total_outstanding <> MAX(0, ($ledger))
+              AND ABS(total_outstanding - ($ledger)) <= (0.01 * ($rows) + 0.01)
+          ''');
+        }
+      }
+    }
   }
 
   Future<void> _createTables(Database db) async {
@@ -486,6 +583,17 @@ class DatabaseHelper {
         -- owe anything) and for every invoice created before this column
         -- existed (no way to know what it was retroactively).
         previous_due REAL NOT NULL DEFAULT 0,
+        -- v21: 1 = totals made by the integer-paise engine (server verifies
+        -- them exactly); 0 = legacy. Plus the bill-level tax override used.
+        calc_version INTEGER NOT NULL DEFAULT 0,
+        tax_override_type TEXT NOT NULL DEFAULT 'none',
+        tax_override_value REAL NOT NULL DEFAULT 0,
+        -- v21: cloud-sync state. 'conflict' = the server refused this bill;
+        -- it stays on the device, visible and retryable.
+        sync_status TEXT NOT NULL DEFAULT 'pending',
+        sync_error_code TEXT,
+        sync_error_message TEXT,
+        conflict_at TEXT,
         deleted_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT,
