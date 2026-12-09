@@ -36,6 +36,10 @@ class InvoicePreviewScreen extends ConsumerStatefulWidget {
 class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
   bool _isSaving = false;
   bool _isSaved = false;
+  // Pay & Print: the sale is already committed when this screen opens, so a
+  // failed/cancelled print only leaves a retryable "Print pending" notice.
+  bool _printPending = false;
+  bool _printAttempted = false;
   bool _busy = false;
   Shop? _shop;
   String _invoiceNumber = '';
@@ -91,6 +95,30 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
     // are instant by the time the user taps them.
     _pdfFuture = _generatePdf();
     _pdfFuture!.catchError((_) => Uint8List(0));
+    if (widget.invoiceData?['printOnOpen'] == true && !_printAttempted) {
+      _printAttempted = true;
+      _runPrintAfterSave();
+    }
+  }
+
+  Future<void> _runPrintAfterSave() async {
+    final ok = await _printSafely();
+    if (mounted) setState(() => _printPending = !ok);
+  }
+
+  /// Never throws: any printing failure is reported as "not printed" only.
+  Future<bool> _printSafely() async {
+    try {
+      return await _printInvoice();
+    } catch (e) {
+      debugPrint('[Invoice] print failed: $e');
+      return false;
+    }
+  }
+
+  Future<void> _retryPrint() async {
+    final ok = await _printSafely();
+    if (mounted) setState(() => _printPending = !ok);
   }
 
   // Cached PDF — generated once, reused by Share, Download and Print.
@@ -200,14 +228,15 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
 
   /// Thermal printer when one is connected, otherwise the system print
   /// dialog with the A4 PDF (existing behaviour, unchanged).
-  Future<void> _printInvoice() async {
+  Future<bool> _printInvoice() async {
     if (ref.read(printerProvider).isConnected) {
       final ok = await ref.read(printerProvider.notifier).printInvoice(_printData());
-      if (ok || !mounted) return;
-      _snack('Printer connection lost. Opening print dialog instead.');
+      if (ok) return true;
+      if (!mounted) return false;
+      _snack(context.l10n.printPendingTitle);
     }
     final bytes = await _pdfBytes();
-    await Printing.layoutPdf(onLayout: (_) async => bytes);
+    return Printing.layoutPdf(onLayout: (_) async => bytes);
   }
 
   String get _safeFileName =>
@@ -567,7 +596,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
             onPressed: ready && !_busy ? onTap : null,
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-              minimumSize: const Size(0, 44),
+              minimumSize: const Size(0, 48),
             ),
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -591,6 +620,30 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_printPending && _isSaved)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: context.colors.warningTint,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(Icons.print_disabled_rounded, size: 20, color: context.colors.onWarningTint),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(l10n.printPendingTitle,
+                          style: TextStyle(
+                              color: context.colors.onWarningTint, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text(l10n.printPendingBody,
+                          style: TextStyle(color: context.colors.onWarningTint, fontSize: 13)),
+                    ]),
+                  ),
+                ]),
+              ),
             if (!_isSaved)
               SizedBox(
                 width: double.infinity,
@@ -606,17 +659,17 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
               )
             else ...[
               Row(children: [
-                action(Icons.share_rounded, 'Share', _shareInvoice),
+                action(Icons.share_rounded, l10n.invShare, _shareInvoice),
                 const SizedBox(width: 8),
-                action(Icons.download_rounded, 'Download', _downloadPdf),
+                action(Icons.download_rounded, l10n.download, _downloadPdf),
                 const SizedBox(width: 8),
-                action(Icons.print_rounded, 'Print', _printInvoice),
+                action(Icons.print_rounded, l10n.invPrint, _retryPrint),
               ]),
               const SizedBox(height: 4),
               TextButton.icon(
                 onPressed: ready && !_busy ? _shareSummary : null,
                 icon: const Icon(Icons.notes_rounded, size: 18),
-                label: const Text('Share Invoice Summary'),
+                label: Text(l10n.invShareSummary),
               ),
               const SizedBox(height: 4),
               SizedBox(

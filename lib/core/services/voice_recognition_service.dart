@@ -22,6 +22,12 @@ class VoiceRecognitionService {
 
   bool get isAvailable => _available;
 
+  /// Forgets a failed initialization so the next [ensureReady] asks again
+  /// (used by the voice sheet's Retry after a permission denial).
+  void resetForRetry() {
+    if (!_available) _initialized = false;
+  }
+
   void Function(dynamic error)? _onError;
   void Function(String status)? _onStatus;
 

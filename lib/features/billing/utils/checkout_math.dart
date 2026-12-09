@@ -59,3 +59,18 @@ class CheckoutMath {
   double get newAdvance => Money.fromPaise(newAdvanceP);
   double get totalPayable => Money.fromPaise(totalPayableP);
 }
+
+/// Cash-counter helper: purely informational. It never alters what is recorded
+/// for the sale - the invoice stores what was due/received as computed by
+/// [CheckoutMath]; this only tells the shopkeeper how much change to hand back.
+class CashChange {
+  final int payableP;
+  final int? tenderedP;
+  const CashChange({required this.payableP, required this.tenderedP});
+
+  bool get hasTendered => tenderedP != null && tenderedP! > 0;
+  int get changeP => hasTendered ? max(0, tenderedP! - payableP) : 0;
+  int get shortP => hasTendered ? max(0, payableP - tenderedP!) : 0;
+  bool get isExact => hasTendered && tenderedP == payableP;
+}
+

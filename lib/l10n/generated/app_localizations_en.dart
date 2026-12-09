@@ -2235,4 +2235,282 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeHeroTagline => 'Every small business, a big flight';
+
+  @override
+  String get addToBill => 'Add';
+
+  @override
+  String qtyIncreaseLabel(String name) {
+    return 'Increase quantity of $name';
+  }
+
+  @override
+  String qtyDecreaseLabel(String name) {
+    return 'Decrease quantity of $name';
+  }
+
+  @override
+  String get leaveBillTitle => 'Leave this bill?';
+
+  @override
+  String leaveBillBody(int count) {
+    return 'This bill has $count item(s) that are not saved yet. Your items stay in the cart so you can come back, or you can discard the bill.';
+  }
+
+  @override
+  String get leaveBillStay => 'Keep editing';
+
+  @override
+  String get leaveBillKeep => 'Leave, keep items';
+
+  @override
+  String get leaveBillDiscard => 'Discard bill';
+
+  @override
+  String get cartTotalLabel => 'Total';
+
+  @override
+  String cartTitleCount(int count) {
+    return 'Cart ($count)';
+  }
+
+  @override
+  String get cartTapPriceHint => 'Edit price here';
+
+  @override
+  String get doneAction => 'Done';
+
+  @override
+  String stockOnlyLimit(String count, String name) {
+    return 'Only $count of $name in stock';
+  }
+
+  @override
+  String removeItemLabel(String name) {
+    return 'Remove $name from the bill';
+  }
+
+  @override
+  String priceFieldLabel(String name) {
+    return 'Price for $name';
+  }
+
+  @override
+  String get voiceListeningNow => 'Listening… speak now';
+
+  @override
+  String get voiceProcessing => 'Understanding your request…';
+
+  @override
+  String get voiceHeardLabel => 'What I heard';
+
+  @override
+  String get voiceEditAction => 'Edit';
+
+  @override
+  String get voiceUpdateAction => 'Update';
+
+  @override
+  String get voiceEditFieldLabel => 'Correct the text';
+
+  @override
+  String voiceApplyChanges(int count) {
+    return 'Apply $count change(s)';
+  }
+
+  @override
+  String get voiceRetry => 'Retry';
+
+  @override
+  String get voiceCartUnchanged => 'Your cart has not changed.';
+
+  @override
+  String get voicePermissionTitle => 'Microphone access is off';
+
+  @override
+  String get voicePermissionBody =>
+      'Allow microphone access in Settings to bill by voice. You can still add items by tapping.';
+
+  @override
+  String get voiceOpenSettings => 'Open Settings';
+
+  @override
+  String get voiceMicUnavailableTitle => 'Voice isn\'t available right now';
+
+  @override
+  String get voiceMicUnavailableBody =>
+      'Speech recognition isn\'t available on this device at the moment. Try again, or add items by tapping.';
+
+  @override
+  String get voiceOfflineTitle => 'No internet connection';
+
+  @override
+  String get voiceOfflineBody =>
+      'Your words are saved. Reconnect and tap Retry.';
+
+  @override
+  String get voiceNoSpeechTitle => 'I didn\'t catch that';
+
+  @override
+  String get voiceNoSpeechBody => 'Tap the mic and speak closer to the phone.';
+
+  @override
+  String get voiceNotUnderstoodTitle => 'I couldn\'t understand that';
+
+  @override
+  String get voiceNotUnderstoodBody =>
+      'Try again, or edit the text and tap Update.';
+
+  @override
+  String get voiceServiceTitle => 'Voice assistant isn\'t available';
+
+  @override
+  String get voiceServiceBody =>
+      'Please try again later, or add items by tapping.';
+
+  @override
+  String get voiceUncertainBanner => 'Please check these before applying';
+
+  @override
+  String voiceUnmatched(String name) {
+    return 'Couldn\'t match \"$name\" to an item';
+  }
+
+  @override
+  String get voiceLowStock => 'low stock';
+
+  @override
+  String get voiceIdleHint => 'Tap the mic and say, for example:';
+
+  @override
+  String get voiceExample1 => '\"do Coke, teen Maggi\"';
+
+  @override
+  String get voiceExample2 => '\"GPay karo\"';
+
+  @override
+  String get voiceExample3 => '\"Rahul customer\"';
+
+  @override
+  String get voiceMicStart => 'Start listening';
+
+  @override
+  String get voiceMicStop => 'Stop listening';
+
+  @override
+  String voiceActSetQty(String item, int qty) {
+    return '$item × $qty';
+  }
+
+  @override
+  String voiceActAdd(int delta, String item) {
+    return '+$delta more $item';
+  }
+
+  @override
+  String voiceActSub(int delta, String item) {
+    return '−$delta from $item';
+  }
+
+  @override
+  String voiceActRemove(String item) {
+    return 'Remove $item';
+  }
+
+  @override
+  String get voiceActClear => 'Clear entire cart';
+
+  @override
+  String voiceActPrice(String item, String price) {
+    return '$item → $price';
+  }
+
+  @override
+  String voiceActDiscount(String value) {
+    return 'Discount: $value';
+  }
+
+  @override
+  String voiceActTax(String value) {
+    return 'Tax: $value';
+  }
+
+  @override
+  String voiceActPayment(String mode) {
+    return 'Payment: $mode';
+  }
+
+  @override
+  String voiceActCustomer(String name) {
+    return 'Customer: $name';
+  }
+
+  @override
+  String voiceActAddCustomer(String name) {
+    return 'Add customer: $name';
+  }
+
+  @override
+  String payAndSave(String amount) {
+    return 'Pay & Save · $amount';
+  }
+
+  @override
+  String get payAndPrint => 'Pay & Print';
+
+  @override
+  String get cashGivenLabel => 'Cash given by customer';
+
+  @override
+  String get cashExact => 'Exact cash';
+
+  @override
+  String cashChangeDue(String amount) {
+    return 'Change to return: $amount';
+  }
+
+  @override
+  String cashShortBy(String amount) {
+    return 'Short by $amount';
+  }
+
+  @override
+  String get cashExactMatch => 'Exact amount, no change';
+
+  @override
+  String get printPendingTitle => 'Print pending';
+
+  @override
+  String get printPendingBody =>
+      'The bill is saved. Printing didn\'t finish. Tap Print to try again. Nothing will be billed twice.';
+
+  @override
+  String get printRetry => 'Print again';
+
+  @override
+  String get billSavedNotice => 'Bill saved';
+
+  @override
+  String get payAndPrintSettingTitle => 'Show Pay & Print at checkout';
+
+  @override
+  String get payAndPrintSettingSubtitle =>
+      'Adds a one-step button that saves the bill and then prints it. If printing fails, the bill stays saved and you can print again.';
+
+  @override
+  String get methodGroupLabel => 'Payment method';
+
+  @override
+  String billSavedBanner(String number) {
+    return 'Bill $number is saved';
+  }
+
+  @override
+  String get invShare => 'Share';
+
+  @override
+  String get invPrint => 'Print';
+
+  @override
+  String get invShareSummary => 'Share Invoice Summary';
 }

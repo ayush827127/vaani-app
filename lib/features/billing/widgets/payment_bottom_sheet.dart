@@ -1,7 +1,9 @@
 import 'dart:math';
 
 import '../../../core/utils/money.dart';
+import '../../../core/utils/friendly_error.dart';
 import '../utils/checkout_math.dart';
+import '../utils/checkout_settings.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -122,6 +124,10 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
   // Whether to apply available advance balance to reduce this bill
   bool _applyAdvance = true;
 
+  // Cash counter helper (display only - never recorded)
+  final _tenderedCtrl = TextEditingController();
+  bool _payAndPrintEnabled = false;
+
   // State
   bool _isProcessing = false;
   bool _success = false;
@@ -187,6 +193,9 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     _receivedCtrl.addListener(() => setState(() {
           _walkInPartialWarning = false;
         }));
+    CheckoutSettings.payAndPrintEnabled().then((v) {
+      if (mounted && v != _payAndPrintEnabled) setState(() => _payAndPrintEnabled = v);
+    });
   }
 
   // Recalculate suggested received amount when advance toggle or customer changes
@@ -197,6 +206,7 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
   @override
   void dispose() {
     _receivedCtrl.dispose();
+    _tenderedCtrl.dispose();
     _cashCtrl.dispose();
     _upiCtrl.dispose();
     _cardCtrl.dispose();
@@ -258,7 +268,10 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
 
   // ── Generate Bill ──────────────────────────────────────────────────────────
 
-  Future<void> _generateBill() async {
+  /// [printAfter]: Pay & Print. The sale is committed first, in one database
+  /// transaction, exactly as for Pay & Save; printing only starts after that
+  /// and can never create, change or duplicate the saved sale.
+  Future<void> _generateBill({bool printAfter = false}) async {
     // Without this, a fast double-tap could call this twice before the
     // button's own rebuild (disabledBackgroundColor/onPressed: null) takes
     // effect — the invoice_number UNIQUE constraint stops a duplicate row,
@@ -377,7 +390,8 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       // safe to say the sale did not go through.
       if (mounted) {
         setState(() => _isProcessing = false);
-        _snack(context.l10n.failedToGenerateBill('$e'));
+        debugPrint('[Checkout] createInvoice failed: $e');
+        _snack(context.l10n.failedToGenerateBill(friendlyErrorMessage(context.l10n, e)));
       }
       return;
     }
@@ -418,6 +432,9 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       'receivedAmount': savedInvoice.receivedAmount,
       'previousDue': savedInvoice.previousDue,
       'shopId': widget.shopId,
+      // Pay & Print: the saved-invoice screen prints once on open and keeps a
+      // retryable "Print pending" state if that fails.
+      'printOnOpen': printAfter,
     });
   }
 
@@ -485,6 +502,8 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         padding: EdgeInsets.fromLTRB(20, 12, 20, pad > 0 ? pad + 8 : 20),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.92),
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -509,6 +528,12 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
             // Payment method
             _buildMethodChips(),
 
+            // Cash counter: exact cash + change to return
+            if (_method == 'cash') ...[
+              const SizedBox(height: 14),
+              _buildCashSection(),
+            ],
+
             // Mixed split fields
             if (_method == 'mixed') ...[
               const SizedBox(height: 14),
@@ -525,7 +550,78 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
             _buildGenerateButton(),
           ],
         ),
+        ),
       ),
+    );
+  }
+
+  // ── Cash counter (display only) ────────────────────────────────────────────
+
+  Widget _buildCashSection() {
+    final c = context.colors;
+    final l10n = context.l10n;
+    final payableP = _isWalkIn ? _grandP : _receivedP;
+    if (payableP <= 0) return const SizedBox.shrink();
+    final tendered = double.tryParse(_tenderedCtrl.text.replaceAll(',', ''));
+    final cash = CashChange(
+        payableP: payableP, tenderedP: tendered == null ? null : Money.toPaise(tendered));
+
+    String? line;
+    Color? lineColor;
+    if (cash.hasTendered) {
+      if (cash.isExact) {
+        line = l10n.cashExactMatch;
+        lineColor = c.success;
+      } else if (cash.changeP > 0) {
+        line = l10n.cashChangeDue(AppFormatters.formatCurrency(Money.fromPaise(cash.changeP)));
+        lineColor = c.brand;
+      } else {
+        line = l10n.cashShortBy(AppFormatters.formatCurrency(Money.fromPaise(cash.shortP)));
+        lineColor = c.danger;
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(48, 48), foregroundColor: c.brand),
+              onPressed: () => setState(
+                  () => _tenderedCtrl.text = Money.fromPaise(payableP).toStringAsFixed(2)),
+              icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+              label: Text(l10n.cashExact),
+            ),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 150, maxWidth: 220, minHeight: 48),
+              child: TextField(
+                controller: _tenderedCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  labelText: l10n.cashGivenLabel,
+                  prefixText: '₹ ',
+                  isDense: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (line != null) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            liveRegion: true,
+            child: Text(line,
+                style: TextStyle(color: lineColor, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ],
     );
   }
 
@@ -560,9 +656,12 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
           ),
         ),
         // Change customer button
-        GestureDetector(
+        InkWell(
           onTap: _pickCustomer,
+          borderRadius: BorderRadius.circular(10),
           child: Container(
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+            alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: AppColors.primaryLight.withValues(alpha: 0.12),
@@ -752,13 +851,15 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
         const SizedBox(height: 14),
 
         // Receive Amount (editable, pre-filled with Current Bill + Previous Due)
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 6,
           children: [
             Text(l10n.receiveAmount,
                 style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
-            const Spacer(),
-            SizedBox(
-              width: 150,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 150, maxWidth: 190, minHeight: 48),
               child: TextFormField(
                 controller: _receivedCtrl,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -811,62 +912,78 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     ];
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final big = MediaQuery.textScalerOf(context).scale(1.0) > 1.3;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.paymentMethod,
             style: TextStyle(color: c.textSecondary, fontSize: 12, letterSpacing: 0.5)),
         const SizedBox(height: 10),
-        Row(
-          children: methods.map((m) {
-            final (id, label, icon) = m;
-            final active = _method == id;
-            return Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() {
-                  _method = id;
-                  // Pre-fill mixed cash field with total for convenience
-                  if (id == 'mixed' && _cashCtrl.text.isEmpty) {
-                    _cashCtrl.text = _mixedTarget.toStringAsFixed(2);
-                  }
-                }),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  margin: const EdgeInsets.symmetric(horizontal: 3),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  decoration: BoxDecoration(
-                    color: active
-                        ? AppColors.primaryLight
-                        : (isDark ? const Color(0xFF2A2750) : c.divider),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: active
-                          ? AppColors.primaryLight
-                          : c.surfaceBorder,
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(icon,
-                          size: 18,
-                          color: active ? Colors.white : c.textHint),
-                      const SizedBox(height: 4),
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: active ? Colors.white : c.textHint,
+        LayoutBuilder(builder: (context, box) {
+          final cols = big ? 2 : 4;
+          const gap = 6.0;
+          final w = (box.maxWidth - gap * (cols - 1)) / cols;
+          return Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: methods.map((m) {
+              final (id, label, icon) = m;
+              final active = _method == id;
+              return SizedBox(
+                width: w,
+                child: Semantics(
+                  button: true,
+                  selected: active,
+                  label: label,
+                  child: ExcludeSemantics(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setState(() {
+                        _method = id;
+                        // Pre-fill mixed cash field with total for convenience
+                        if (id == 'mixed' && _cashCtrl.text.isEmpty) {
+                          _cashCtrl.text = _mixedTarget.toStringAsFixed(2);
+                        }
+                      }),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        constraints: const BoxConstraints(minHeight: 56),
+                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                        decoration: BoxDecoration(
+                          color: active
+                              ? c.brand
+                              : (isDark ? const Color(0xFF2A2750) : c.divider),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: active ? c.brand : c.surfaceBorder),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(icon,
+                                size: 20, color: active ? Colors.white : c.textSecondary),
+                            const SizedBox(height: 4),
+                            Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: active ? Colors.white : c.textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          }).toList(),
-        ),
+              );
+            }).toList(),
+          );
+        }),
       ],
     );
   }
@@ -979,28 +1096,29 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     final c = context.colors;
     final l10n = context.l10n;
     final canProceed = !_isProcessing &&
+        !_success &&
         (_method != 'mixed' || _mixedIsValid || _mixedTotal == 0);
 
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: ElevatedButton(
-        onPressed: canProceed ? _generateBill : null,
-        style: ElevatedButton.styleFrom(
+    Widget processing() => const SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+        );
+
+    final save = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: FilledButton(
+        onPressed: canProceed ? () => _generateBill() : null,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(56),
           backgroundColor: _success ? c.success : AppColors.primaryLight,
-          disabledBackgroundColor: c.divider,
+          disabledBackgroundColor: _success ? c.success : c.divider,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          elevation: _success ? 0 : 2,
         ),
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 300),
           child: _isProcessing
-              ? const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                      color: Colors.white, strokeWidth: 2.5),
-                )
+              ? processing()
               : _success
                   ? Row(
                       key: const ValueKey('success'),
@@ -1008,31 +1126,53 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
                       children: [
                         const Icon(Icons.check_circle_rounded, color: Colors.white),
                         const SizedBox(width: 8),
-                        Text(l10n.billGenerated,
-                            style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white)),
+                        Flexible(
+                          child: Text(l10n.billGenerated,
+                              style: const TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                        ),
                       ],
                     )
                   : Row(
                       key: const ValueKey('generate'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.receipt_long_rounded,
-                            color: Colors.white, size: 20),
+                        const Icon(Icons.receipt_long_rounded, color: Colors.white, size: 20),
                         const SizedBox(width: 8),
-                        Text(
-                          l10n.generateBill(AppFormatters.formatCurrency(_receivedFromCustomer)),
-                          style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white),
+                        Flexible(
+                          child: Text(
+                            l10n.payAndSave(AppFormatters.formatCurrency(_receivedFromCustomer)),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                          ),
                         ),
                       ],
                     ),
         ),
       ),
+    );
+
+    // Pay & Print is gated behind a setting (off by default).
+    if (!_payAndPrintEnabled) return save;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        save,
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: canProceed ? () => _generateBill(printAfter: true) : null,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size.fromHeight(56),
+            foregroundColor: c.brand,
+            side: BorderSide(color: c.brand, width: 1.5),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+          icon: const Icon(Icons.print_rounded, size: 20),
+          label: Text(l10n.payAndPrint,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        ),
+      ],
     );
   }
 }

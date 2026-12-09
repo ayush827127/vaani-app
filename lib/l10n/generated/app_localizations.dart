@@ -4171,6 +4171,456 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Every small business, a big flight'**
   String get homeHeroTagline;
+
+  /// No description provided for @addToBill.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get addToBill;
+
+  /// No description provided for @qtyIncreaseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase quantity of {name}'**
+  String qtyIncreaseLabel(String name);
+
+  /// No description provided for @qtyDecreaseLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease quantity of {name}'**
+  String qtyDecreaseLabel(String name);
+
+  /// No description provided for @leaveBillTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave this bill?'**
+  String get leaveBillTitle;
+
+  /// No description provided for @leaveBillBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This bill has {count} item(s) that are not saved yet. Your items stay in the cart so you can come back, or you can discard the bill.'**
+  String leaveBillBody(int count);
+
+  /// No description provided for @leaveBillStay.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep editing'**
+  String get leaveBillStay;
+
+  /// No description provided for @leaveBillKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave, keep items'**
+  String get leaveBillKeep;
+
+  /// No description provided for @leaveBillDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard bill'**
+  String get leaveBillDiscard;
+
+  /// No description provided for @cartTotalLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get cartTotalLabel;
+
+  /// No description provided for @cartTitleCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Cart ({count})'**
+  String cartTitleCount(int count);
+
+  /// No description provided for @cartTapPriceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit price here'**
+  String get cartTapPriceHint;
+
+  /// No description provided for @doneAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get doneAction;
+
+  /// No description provided for @stockOnlyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {count} of {name} in stock'**
+  String stockOnlyLimit(String count, String name);
+
+  /// No description provided for @removeItemLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name} from the bill'**
+  String removeItemLabel(String name);
+
+  /// No description provided for @priceFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Price for {name}'**
+  String priceFieldLabel(String name);
+
+  /// No description provided for @voiceListeningNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening… speak now'**
+  String get voiceListeningNow;
+
+  /// No description provided for @voiceProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Understanding your request…'**
+  String get voiceProcessing;
+
+  /// No description provided for @voiceHeardLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'What I heard'**
+  String get voiceHeardLabel;
+
+  /// No description provided for @voiceEditAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get voiceEditAction;
+
+  /// No description provided for @voiceUpdateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get voiceUpdateAction;
+
+  /// No description provided for @voiceEditFieldLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Correct the text'**
+  String get voiceEditFieldLabel;
+
+  /// No description provided for @voiceApplyChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply {count} change(s)'**
+  String voiceApplyChanges(int count);
+
+  /// No description provided for @voiceRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get voiceRetry;
+
+  /// No description provided for @voiceCartUnchanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Your cart has not changed.'**
+  String get voiceCartUnchanged;
+
+  /// No description provided for @voicePermissionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone access is off'**
+  String get voicePermissionTitle;
+
+  /// No description provided for @voicePermissionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow microphone access in Settings to bill by voice. You can still add items by tapping.'**
+  String get voicePermissionBody;
+
+  /// No description provided for @voiceOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Settings'**
+  String get voiceOpenSettings;
+
+  /// No description provided for @voiceMicUnavailableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice isn\'t available right now'**
+  String get voiceMicUnavailableTitle;
+
+  /// No description provided for @voiceMicUnavailableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition isn\'t available on this device at the moment. Try again, or add items by tapping.'**
+  String get voiceMicUnavailableBody;
+
+  /// No description provided for @voiceOfflineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection'**
+  String get voiceOfflineTitle;
+
+  /// No description provided for @voiceOfflineBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your words are saved. Reconnect and tap Retry.'**
+  String get voiceOfflineBody;
+
+  /// No description provided for @voiceNoSpeechTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'I didn\'t catch that'**
+  String get voiceNoSpeechTitle;
+
+  /// No description provided for @voiceNoSpeechBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the mic and speak closer to the phone.'**
+  String get voiceNoSpeechBody;
+
+  /// No description provided for @voiceNotUnderstoodTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'I couldn\'t understand that'**
+  String get voiceNotUnderstoodTitle;
+
+  /// No description provided for @voiceNotUnderstoodBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again, or edit the text and tap Update.'**
+  String get voiceNotUnderstoodBody;
+
+  /// No description provided for @voiceServiceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice assistant isn\'t available'**
+  String get voiceServiceTitle;
+
+  /// No description provided for @voiceServiceBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Please try again later, or add items by tapping.'**
+  String get voiceServiceBody;
+
+  /// No description provided for @voiceUncertainBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Please check these before applying'**
+  String get voiceUncertainBanner;
+
+  /// No description provided for @voiceUnmatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t match \"{name}\" to an item'**
+  String voiceUnmatched(String name);
+
+  /// No description provided for @voiceLowStock.
+  ///
+  /// In en, this message translates to:
+  /// **'low stock'**
+  String get voiceLowStock;
+
+  /// No description provided for @voiceIdleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the mic and say, for example:'**
+  String get voiceIdleHint;
+
+  /// No description provided for @voiceExample1.
+  ///
+  /// In en, this message translates to:
+  /// **'\"do Coke, teen Maggi\"'**
+  String get voiceExample1;
+
+  /// No description provided for @voiceExample2.
+  ///
+  /// In en, this message translates to:
+  /// **'\"GPay karo\"'**
+  String get voiceExample2;
+
+  /// No description provided for @voiceExample3.
+  ///
+  /// In en, this message translates to:
+  /// **'\"Rahul customer\"'**
+  String get voiceExample3;
+
+  /// No description provided for @voiceMicStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start listening'**
+  String get voiceMicStart;
+
+  /// No description provided for @voiceMicStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop listening'**
+  String get voiceMicStop;
+
+  /// No description provided for @voiceActSetQty.
+  ///
+  /// In en, this message translates to:
+  /// **'{item} × {qty}'**
+  String voiceActSetQty(String item, int qty);
+
+  /// No description provided for @voiceActAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'+{delta} more {item}'**
+  String voiceActAdd(int delta, String item);
+
+  /// No description provided for @voiceActSub.
+  ///
+  /// In en, this message translates to:
+  /// **'−{delta} from {item}'**
+  String voiceActSub(int delta, String item);
+
+  /// No description provided for @voiceActRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {item}'**
+  String voiceActRemove(String item);
+
+  /// No description provided for @voiceActClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear entire cart'**
+  String get voiceActClear;
+
+  /// No description provided for @voiceActPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'{item} → {price}'**
+  String voiceActPrice(String item, String price);
+
+  /// No description provided for @voiceActDiscount.
+  ///
+  /// In en, this message translates to:
+  /// **'Discount: {value}'**
+  String voiceActDiscount(String value);
+
+  /// No description provided for @voiceActTax.
+  ///
+  /// In en, this message translates to:
+  /// **'Tax: {value}'**
+  String voiceActTax(String value);
+
+  /// No description provided for @voiceActPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment: {mode}'**
+  String voiceActPayment(String mode);
+
+  /// No description provided for @voiceActCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer: {name}'**
+  String voiceActCustomer(String name);
+
+  /// No description provided for @voiceActAddCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Add customer: {name}'**
+  String voiceActAddCustomer(String name);
+
+  /// No description provided for @payAndSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay & Save · {amount}'**
+  String payAndSave(String amount);
+
+  /// No description provided for @payAndPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay & Print'**
+  String get payAndPrint;
+
+  /// No description provided for @cashGivenLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash given by customer'**
+  String get cashGivenLabel;
+
+  /// No description provided for @cashExact.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact cash'**
+  String get cashExact;
+
+  /// No description provided for @cashChangeDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Change to return: {amount}'**
+  String cashChangeDue(String amount);
+
+  /// No description provided for @cashShortBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Short by {amount}'**
+  String cashShortBy(String amount);
+
+  /// No description provided for @cashExactMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Exact amount, no change'**
+  String get cashExactMatch;
+
+  /// No description provided for @printPendingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Print pending'**
+  String get printPendingTitle;
+
+  /// No description provided for @printPendingBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The bill is saved. Printing didn\'t finish. Tap Print to try again. Nothing will be billed twice.'**
+  String get printPendingBody;
+
+  /// No description provided for @printRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Print again'**
+  String get printRetry;
+
+  /// No description provided for @billSavedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill saved'**
+  String get billSavedNotice;
+
+  /// No description provided for @payAndPrintSettingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Pay & Print at checkout'**
+  String get payAndPrintSettingTitle;
+
+  /// No description provided for @payAndPrintSettingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Adds a one-step button that saves the bill and then prints it. If printing fails, the bill stays saved and you can print again.'**
+  String get payAndPrintSettingSubtitle;
+
+  /// No description provided for @methodGroupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment method'**
+  String get methodGroupLabel;
+
+  /// No description provided for @billSavedBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill {number} is saved'**
+  String billSavedBanner(String number);
+
+  /// No description provided for @invShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get invShare;
+
+  /// No description provided for @invPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Print'**
+  String get invPrint;
+
+  /// No description provided for @invShareSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Share Invoice Summary'**
+  String get invShareSummary;
 }
 
 class _AppLocalizationsDelegate

@@ -45,10 +45,10 @@ void main() {
     int cartQty = 0,
     double? overridePrice,
     double screenW = 360,
-    bool legacyAspect = false,
   }) async {
-    final cardW = (screenW - 32 - 10) / 2;
-    final ratio = legacyAspect ? 1.55 : billingGridAspectRatio(textScale);
+    final cols = billingGridColumns(textScale, screenW);
+    final cardW = (screenW - 32 - 10 * (cols - 1)) / cols;
+    final cardH = billingGridMainExtent(textScale);
     tester.view.physicalSize = Size(screenW, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -67,7 +67,7 @@ void main() {
           body: Center(
             child: SizedBox(
               width: cardW,
-              height: cardW / ratio,
+              height: cardH,
               child: ItemGridCard(
                 item: it,
                 cartQty: cartQty,
@@ -84,11 +84,14 @@ void main() {
     await tester.pump();
   }
 
-  test('the grid gets taller as text gets larger, but only up to the card text cap', () {
-    expect(billingGridAspectRatio(1.0), closeTo(1.45, 1e-9));
-    expect(billingGridAspectRatio(1.3), closeTo(1.45 / 1.3, 1e-9));
-    expect(billingGridAspectRatio(1.8), closeTo(1.45 / 1.3, 1e-9)); // capped, not unbounded
-    expect(billingGridAspectRatio(0.8), closeTo(1.45, 1e-9)); // smaller text never squashes the card
+  test('the grid row grows with the text size (minimum-height model) and never below the 48 dp control', () {
+    expect(billingGridMainExtent(1.0), greaterThanOrEqualTo(48 + 80));
+    expect(billingGridMainExtent(1.3), greaterThan(billingGridMainExtent(1.0)));
+    expect(billingGridMainExtent(2.0), greaterThan(billingGridMainExtent(1.3)));
+    expect(billingGridMainExtent(5.0), billingGridMainExtent(3.0)); // capped at 3.0x (beyond the 2.0x requirement)
+    expect(billingGridColumns(1.0, 360), 2);
+    expect(billingGridColumns(1.8, 360), 1);
+    expect(billingGridColumns(1.0, 280), 1);
   });
 
   final scales = [1.0, 1.3, 1.5, 1.8, 2.0, 3.0];
@@ -108,11 +111,17 @@ void main() {
               it: e.value, textScale: scale, cartQty: inCart ? 12 : 0, overridePrice: inCart ? 99999.99 : null);
           expect(tester.takeException(), isNull, reason: 'layout overflow at ${scale}x');
           // the +/- controls are still on screen and tappable-sized
-          for (final icon in [Icons.add, Icons.remove]) {
+          final card = tester.getRect(find.byType(ItemGridCard));
+          final icons = inCart ? [Icons.add_rounded, Icons.remove_rounded] : [Icons.add_rounded];
+          for (final icon in icons) {
             final r = tester.getRect(find.byIcon(icon));
-            expect(r.width, greaterThan(0));
-            final card = tester.getRect(find.byType(ItemGridCard));
             expect(card.contains(r.center), isTrue, reason: '$icon fell outside its card at ${scale}x');
+          }
+          // every control is a 48 x 48 dp (minimum) touch target
+          for (final b in find.byType(InkWell).evaluate().followedBy(find.byType(ButtonStyleButton).evaluate())) {
+            final size = tester.getSize(find.byWidget(b.widget));
+            if (b.widget is InkWell && (b.widget as InkWell).onTap == null) continue;
+            expect(size.height, greaterThanOrEqualTo(47.9), reason: 'touch target height ${size.height}');
           }
         });
       }

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_colors.dart';
 import '../providers/printer_provider.dart';
+import '../../billing/utils/checkout_settings.dart';
+import '../../../l10n/l10n_extensions.dart';
 
 class PrinterSettingsScreen extends ConsumerStatefulWidget {
   const PrinterSettingsScreen({super.key});
@@ -11,6 +13,16 @@ class PrinterSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
+  bool _payAndPrint = false;
+
+  @override
+  void initState() {
+    super.initState();
+    CheckoutSettings.payAndPrintEnabled().then((v) {
+      if (mounted) setState(() => _payAndPrint = v);
+    });
+  }
+
   // ── Bluetooth scan sheet ─────────────────────────────────────────────────
 
   Future<void> _showBluetoothSheet() async {
@@ -235,6 +247,16 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
           _card(
             child: Column(
               children: [
+                _ToggleRow(
+                  label: context.l10n.payAndPrintSettingTitle,
+                  subtitle: context.l10n.payAndPrintSettingSubtitle,
+                  value: _payAndPrint,
+                  onChanged: (v) async {
+                    setState(() => _payAndPrint = v);
+                    await CheckoutSettings.setPayAndPrintEnabled(v);
+                  },
+                ),
+                _divider(),
                 _ToggleRow(
                   label: 'Auto Print',
                   subtitle: 'Print automatically after saving invoice',

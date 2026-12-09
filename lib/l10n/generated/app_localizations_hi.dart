@@ -2232,4 +2232,282 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get homeHeroTagline => 'हर छोटे बिज़नेस की बड़ी उड़ान';
+
+  @override
+  String get addToBill => 'जोड़ें';
+
+  @override
+  String qtyIncreaseLabel(String name) {
+    return '$name की मात्रा बढ़ाएँ';
+  }
+
+  @override
+  String qtyDecreaseLabel(String name) {
+    return '$name की मात्रा घटाएँ';
+  }
+
+  @override
+  String get leaveBillTitle => 'यह बिल छोड़ें?';
+
+  @override
+  String leaveBillBody(int count) {
+    return 'इस बिल में $count आइटम अभी सेव नहीं हुए हैं। आपके आइटम कार्ट में रहेंगे ताकि आप वापस आ सकें, या आप बिल रद्द कर सकते हैं।';
+  }
+
+  @override
+  String get leaveBillStay => 'संपादन जारी रखें';
+
+  @override
+  String get leaveBillKeep => 'छोड़ें, आइटम रखें';
+
+  @override
+  String get leaveBillDiscard => 'बिल रद्द करें';
+
+  @override
+  String get cartTotalLabel => 'कुल';
+
+  @override
+  String cartTitleCount(int count) {
+    return 'कार्ट ($count)';
+  }
+
+  @override
+  String get cartTapPriceHint => 'कीमत यहाँ बदलें';
+
+  @override
+  String get doneAction => 'हो गया';
+
+  @override
+  String stockOnlyLimit(String count, String name) {
+    return '$name के केवल $count स्टॉक में हैं';
+  }
+
+  @override
+  String removeItemLabel(String name) {
+    return 'बिल से $name हटाएँ';
+  }
+
+  @override
+  String priceFieldLabel(String name) {
+    return '$name की कीमत';
+  }
+
+  @override
+  String get voiceListeningNow => 'सुन रहे हैं… अब बोलिए';
+
+  @override
+  String get voiceProcessing => 'आपकी बात समझ रहे हैं…';
+
+  @override
+  String get voiceHeardLabel => 'मैंने यह सुना';
+
+  @override
+  String get voiceEditAction => 'बदलें';
+
+  @override
+  String get voiceUpdateAction => 'अपडेट करें';
+
+  @override
+  String get voiceEditFieldLabel => 'टेक्स्ट सुधारें';
+
+  @override
+  String voiceApplyChanges(int count) {
+    return '$count बदलाव लागू करें';
+  }
+
+  @override
+  String get voiceRetry => 'फिर कोशिश करें';
+
+  @override
+  String get voiceCartUnchanged => 'आपका कार्ट बदला नहीं गया है।';
+
+  @override
+  String get voicePermissionTitle => 'माइक्रोफ़ोन की अनुमति बंद है';
+
+  @override
+  String get voicePermissionBody =>
+      'आवाज़ से बिल बनाने के लिए सेटिंग्स में माइक्रोफ़ोन की अनुमति दें। आप टैप करके आइटम जोड़ना जारी रख सकते हैं।';
+
+  @override
+  String get voiceOpenSettings => 'सेटिंग्स खोलें';
+
+  @override
+  String get voiceMicUnavailableTitle => 'अभी आवाज़ उपलब्ध नहीं है';
+
+  @override
+  String get voiceMicUnavailableBody =>
+      'इस समय इस डिवाइस पर आवाज़ पहचान उपलब्ध नहीं है। फिर कोशिश करें, या टैप करके आइटम जोड़ें।';
+
+  @override
+  String get voiceOfflineTitle => 'इंटरनेट कनेक्शन नहीं है';
+
+  @override
+  String get voiceOfflineBody =>
+      'आपकी बात सुरक्षित है। इंटरनेट जोड़ें और फिर कोशिश करें दबाएँ।';
+
+  @override
+  String get voiceNoSpeechTitle => 'मैं सुन नहीं पाया';
+
+  @override
+  String get voiceNoSpeechBody => 'माइक दबाएँ और फ़ोन के पास बोलें।';
+
+  @override
+  String get voiceNotUnderstoodTitle => 'मैं समझ नहीं पाया';
+
+  @override
+  String get voiceNotUnderstoodBody =>
+      'फिर बोलें, या टेक्स्ट बदलकर अपडेट दबाएँ।';
+
+  @override
+  String get voiceServiceTitle => 'वॉइस असिस्टेंट उपलब्ध नहीं है';
+
+  @override
+  String get voiceServiceBody =>
+      'कृपया बाद में कोशिश करें, या टैप करके आइटम जोड़ें।';
+
+  @override
+  String get voiceUncertainBanner => 'लागू करने से पहले इन्हें जाँच लें';
+
+  @override
+  String voiceUnmatched(String name) {
+    return '\"$name\" किसी आइटम से मेल नहीं खाया';
+  }
+
+  @override
+  String get voiceLowStock => 'स्टॉक कम';
+
+  @override
+  String get voiceIdleHint => 'माइक दबाकर बोलें, जैसे:';
+
+  @override
+  String get voiceExample1 => '\"दो कोक, तीन मैगी\"';
+
+  @override
+  String get voiceExample2 => '\"जीपे करो\"';
+
+  @override
+  String get voiceExample3 => '\"राहुल ग्राहक\"';
+
+  @override
+  String get voiceMicStart => 'सुनना शुरू करें';
+
+  @override
+  String get voiceMicStop => 'सुनना बंद करें';
+
+  @override
+  String voiceActSetQty(String item, int qty) {
+    return '$item × $qty';
+  }
+
+  @override
+  String voiceActAdd(int delta, String item) {
+    return '+$delta और $item';
+  }
+
+  @override
+  String voiceActSub(int delta, String item) {
+    return '$item से −$delta';
+  }
+
+  @override
+  String voiceActRemove(String item) {
+    return '$item हटाएँ';
+  }
+
+  @override
+  String get voiceActClear => 'पूरा कार्ट खाली करें';
+
+  @override
+  String voiceActPrice(String item, String price) {
+    return '$item → $price';
+  }
+
+  @override
+  String voiceActDiscount(String value) {
+    return 'छूट: $value';
+  }
+
+  @override
+  String voiceActTax(String value) {
+    return 'टैक्स: $value';
+  }
+
+  @override
+  String voiceActPayment(String mode) {
+    return 'भुगतान: $mode';
+  }
+
+  @override
+  String voiceActCustomer(String name) {
+    return 'ग्राहक: $name';
+  }
+
+  @override
+  String voiceActAddCustomer(String name) {
+    return 'ग्राहक जोड़ें: $name';
+  }
+
+  @override
+  String payAndSave(String amount) {
+    return 'भुगतान करें और सेव करें · $amount';
+  }
+
+  @override
+  String get payAndPrint => 'भुगतान करें और प्रिंट करें';
+
+  @override
+  String get cashGivenLabel => 'ग्राहक ने नकद दिया';
+
+  @override
+  String get cashExact => 'ठीक उतना नकद';
+
+  @override
+  String cashChangeDue(String amount) {
+    return 'लौटाने के लिए खुले पैसे: $amount';
+  }
+
+  @override
+  String cashShortBy(String amount) {
+    return '$amount कम है';
+  }
+
+  @override
+  String get cashExactMatch => 'ठीक रकम, कोई खुले पैसे नहीं';
+
+  @override
+  String get printPendingTitle => 'प्रिंट बाकी है';
+
+  @override
+  String get printPendingBody =>
+      'बिल सेव हो गया है। प्रिंट पूरा नहीं हुआ। फिर कोशिश के लिए प्रिंट दबाएँ। कुछ भी दोबारा बिल नहीं होगा।';
+
+  @override
+  String get printRetry => 'फिर से प्रिंट करें';
+
+  @override
+  String get billSavedNotice => 'बिल सेव हो गया';
+
+  @override
+  String get payAndPrintSettingTitle => 'चेकआउट पर \'भुगतान और प्रिंट\' दिखाएँ';
+
+  @override
+  String get payAndPrintSettingSubtitle =>
+      'एक-चरण बटन जोड़ता है जो बिल सेव करके प्रिंट करता है। प्रिंट विफल हो तो भी बिल सेव रहता है और आप फिर प्रिंट कर सकते हैं।';
+
+  @override
+  String get methodGroupLabel => 'भुगतान का तरीका';
+
+  @override
+  String billSavedBanner(String number) {
+    return 'बिल $number सेव हो गया है';
+  }
+
+  @override
+  String get invShare => 'शेयर करें';
+
+  @override
+  String get invPrint => 'प्रिंट करें';
+
+  @override
+  String get invShareSummary => 'इनवॉइस सारांश शेयर करें';
 }
