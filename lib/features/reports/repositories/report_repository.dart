@@ -73,6 +73,12 @@ class ReportRepository {
   static const _liveInvoiceFilter =
       "deleted_at IS NULL AND status != 'cancelled'";
 
+  // QA-REP-01: a partly returned bill keeps its original line (quantity/line_total) and tracks
+  // returned_quantity beside it, so every item-level figure must be taken on what REMAINS sold.
+  static const _remQty = '(ii.quantity - COALESCE(ii.returned_quantity, 0))';
+  static const _remRevenue =
+      '(CASE WHEN ii.quantity > 0 THEN ii.line_total * (ii.quantity - COALESCE(ii.returned_quantity, 0)) * 1.0 / ii.quantity ELSE 0 END)';
+
   Future<SalesSummary> getPeriodSales(int shopId, String startDate, String endDate) async {
     final db = await _db.database;
     final result = await db.rawQuery('''
@@ -86,8 +92,8 @@ class ReportRepository {
 
     final profitResult = await db.rawQuery('''
       SELECT
-        COALESCE(SUM(ii.line_total - ii.quantity * ii.cost_price), 0) as profit,
-        COALESCE(SUM(ii.quantity), 0) as items_sold
+        COALESCE(SUM($_remRevenue - $_remQty * ii.cost_price), 0) as profit,
+        COALESCE(SUM($_remQty), 0) as items_sold
       FROM invoice_items ii
       JOIN invoices i ON i.id = ii.invoice_id
       WHERE i.shop_id = ? AND $_liveInvoiceFilter
@@ -122,8 +128,8 @@ class ReportRepository {
     final db = await _db.database;
     final rows = await db.rawQuery('''
       SELECT p.id as item_id, p.name, p.image_path,
-             SUM(ii.quantity) as total_qty,
-             SUM(ii.line_total) as total_revenue
+             SUM($_remQty) as total_qty,
+             SUM($_remRevenue) as total_revenue
       FROM invoice_items ii
       JOIN items p ON p.id = ii.item_id
       JOIN invoices i ON i.id = ii.invoice_id
@@ -165,7 +171,7 @@ class ReportRepository {
     ''', [shopId, startDate, endDate]);
     final profitRows = await db.rawQuery('''
       SELECT DATE(i.created_at) as day,
-             COALESCE(SUM(ii.line_total - ii.quantity * ii.cost_price), 0) as profit
+             COALESCE(SUM($_remRevenue - $_remQty * ii.cost_price), 0) as profit
       FROM invoice_items ii
       JOIN invoices i ON i.id = ii.invoice_id
       WHERE i.shop_id = ? AND $_liveInvoiceFilter
@@ -194,7 +200,7 @@ class ReportRepository {
     final db = await _db.database;
     final rows = await db.rawQuery('''
       SELECT COALESCE(p.category, '') as category,
-             COALESCE(SUM(ii.line_total), 0) as revenue
+             COALESCE(SUM($_remRevenue), 0) as revenue
       FROM invoice_items ii
       JOIN items p ON p.id = ii.item_id
       JOIN invoices i ON i.id = ii.invoice_id
