@@ -10,6 +10,7 @@ import '../../../core/utils/permission_service.dart';
 import '../../../core/di/injector.dart';
 import '../../../shared/models/customer.dart';
 import '../../../shared/widgets/customer_avatar.dart';
+import '../../../core/utils/phone_validator.dart';
 import '../customer_ledger.dart';
 import '../repositories/customer_repository.dart';
 import '../../../l10n/l10n_extensions.dart';
@@ -157,6 +158,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
   void _showAddCustomer() {
     final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final phoneError = ValueNotifier<String?>(null);
     final c = context.colors;
     final l10n = context.l10n;
     showModalBottomSheet(
@@ -191,17 +193,26 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
               decoration: InputDecoration(labelText: l10n.nameRequired),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: phoneCtrl,
-              keyboardType: TextInputType.phone,
-              style: TextStyle(color: c.textPrimary),
-              decoration: InputDecoration(labelText: l10n.phone),
+            ValueListenableBuilder<String?>(
+              valueListenable: phoneError,
+              builder: (_, err, __) => TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                style: TextStyle(color: c.textPrimary),
+                onChanged: (_) => phoneError.value = null,
+                decoration: InputDecoration(labelText: l10n.phone, errorText: err),
+              ),
             ),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () async {
                 if (nameCtrl.text.trim().isEmpty) return;
-                final phone = phoneCtrl.text.trim().isEmpty ? null : phoneCtrl.text.trim();
+                final phoneProblem = validateCustomerPhone(phoneCtrl.text);
+                if (phoneProblem != null) {
+                  phoneError.value = phoneProblem;
+                  return;
+                }
+                final phone = phoneCtrl.text.trim().isEmpty ? null : cleanContactPhoneNumber(phoneCtrl.text.trim());
                 // No DB-level uniqueness on phone — without this check the
                 // same number could be saved on any number of customer
                 // records with nothing anywhere to catch it.

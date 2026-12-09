@@ -16,6 +16,7 @@ import '../../../shared/models/customer.dart';
 import '../../../shared/models/invoice.dart';
 import '../../../shared/models/payment_transaction.dart';
 import '../../../shared/models/shop.dart';
+import 'record_sync_state_repository.dart';
 import '../services/sync_api_client.dart';
 import '../services/cloudinary_upload_service.dart';
 import '../../subscription/services/subscription_api_client.dart' show UnauthorizedException;
@@ -62,6 +63,8 @@ class SyncResult {
   final int paymentTransactions;
   // Invoices the server refused in this cycle (they are now 'conflict' rows).
   final List<RejectedInvoice> rejected;
+  // Items/customers the server did not apply this cycle (validation or version conflict).
+  final int recordIssues;
 
   const SyncResult({
     required this.success,
@@ -74,6 +77,7 @@ class SyncResult {
     this.inventoryTransactions = 0,
     this.paymentTransactions = 0,
     this.rejected = const [],
+    this.recordIssues = 0,
   });
 
   int get totalRecords =>
@@ -112,6 +116,7 @@ class DataSyncRepository {
   final SubscriptionRepository _subscriptionRepo;
   final CategoryRepository _categoryRepo;
   final CloudinaryUploadService _cloudinary;
+  final RecordSyncStateRepository _state = RecordSyncStateRepository();
 
   // The hourly timer, app-resume check, and manual "Cloud Sync" button can
   // all call syncNow() independently with nothing stopping two calls from
@@ -249,10 +254,14 @@ class DataSyncRepository {
 
       // Every item's full gallery rides alongside it in the same payload —
       // see _itemJson's 'images' field and _mergeItems on the pull side.
+      // Versions the server last told us about: each edit says which version it was based on, so a
+      // stale edit is refused with an explicit conflict instead of overwriting a newer one (QA-SYNC-11).
+      final itemVersions = await _state.versions('item', itemsWithImages.map((p) => p.id).whereType<int>());
+      final customerVersions = await _state.versions('customer', customersWithImages.map((c) => c.id).whereType<int>());
       final itemPayloads = <Map<String, dynamic>>[];
       for (final p in itemsWithImages) {
         final gallery = p.id != null ? await _itemRepo.getImages(p.id!) : const <ItemImage>[];
-        itemPayloads.add(_itemJson(p, gallery));
+        itemPayloads.add(_itemJson(p, gallery, baseVersion: itemVersions[p.id]));
       }
 
       final payload = {
@@ -277,7 +286,7 @@ class DataSyncRepository {
           if (logoUrl != null) 'logoUrl': logoUrl,
         },
         'items': itemPayloads,
-        'customers': customersWithImages.map(_customerJson).toList(),
+        'customers': [for (final c in customersWithImages) _customerJson(c, baseVersion: customerVersions[c.id])],
         'invoices': invoices.map(_invoiceJson).toList(),
         'inventoryTransactions': inventoryTx.map(_inventoryTransactionJson).toList(),
         'paymentTransactions': paymentTx.map(_paymentTransactionJson).toList(),
@@ -293,6 +302,9 @@ class DataSyncRepository {
       }
       final result = mergeSyncResults(chunkResults);
       await prefs.setString(AppConstants.keyLastFullSyncAt, syncStartedAt.toIso8601String());
+      final recordIssues = await _applyRecordFeedback(result, shopId,
+          pushedItems: itemsWithImages.map((p) => p.id).whereType<int>(),
+          pushedCustomers: customersWithImages.map((c) => c.id).whereType<int>());
 
       // The server may refuse individual invoices (quota, validation,
       // duplicate number) while still answering 200 for the rest. Record
@@ -326,6 +338,7 @@ class DataSyncRepository {
         inventoryTransactions: received['inventoryTransactions'] as int? ?? 0,
         paymentTransactions: received['paymentTransactions'] as int? ?? 0,
         rejected: rejected,
+        recordIssues: recordIssues,
       );
     } on UnauthorizedException {
       // Dead token — clear whichever one was actually used, so the app
@@ -434,9 +447,23 @@ class DataSyncRepository {
     final received = <String, int>{};
     final rejectedInvoices = <dynamic>[];
     final stockCorrections = <dynamic>[];
+    final rejectedRecords = <dynamic>[];
+    final conflicts = <dynamic>[];
+    final versions = <String, Map<String, dynamic>>{'items': {}, 'customers': {}};
     var rejected = 0;
     Object? quota;
     for (final r in results) {
+      final rr = r['rejectedRecords'];
+      if (rr is List) rejectedRecords.addAll(rr);
+      final cf = r['conflicts'];
+      if (cf is List) conflicts.addAll(cf);
+      final vs = r['versions'];
+      if (vs is Map) {
+        for (final k in const ['items', 'customers']) {
+          final m = vs[k];
+          if (m is Map) versions[k]!.addAll(m.cast<String, dynamic>());
+        }
+      }
       final rec = r['received'];
       if (rec is Map) {
         rec.forEach((k, v) => received[k as String] = (received[k] ?? 0) + (v as num).toInt());
@@ -454,8 +481,76 @@ class DataSyncRepository {
       'rejected': rejected,
       'rejectedInvoices': rejectedInvoices,
       'stockCorrections': stockCorrections,
+      'rejectedRecords': rejectedRecords,
+      'conflicts': conflicts,
+      'versions': versions,
       'invoiceQuota': quota,
     };
+  }
+
+  /// Applies the server's per-record answer to an items/customers push (QA-SYNC-11, QA-VAL-ITEM-01):
+  ///  - remembers the new server versions so the next edit is based on them;
+  ///  - a refused record (validation) is kept locally and listed in Sync issues for correction -
+  ///    it never blocks the rest of the sync;
+  ///  - a version conflict makes the newer server copy win locally and says so explicitly.
+  /// Returns the number of records needing attention.
+  Future<int> _applyRecordFeedback(Map<String, dynamic> result, int shopId,
+      {required Iterable<int> pushedItems, required Iterable<int> pushedCustomers}) async {
+    final versions = result['versions'];
+    if (versions is Map) {
+      for (final e in const {'items': 'item', 'customers': 'customer'}.entries) {
+        final m = versions[e.key];
+        if (m is Map) {
+          await _state.setVersions(e.value, {
+            for (final kv in m.entries)
+              if (int.tryParse(kv.key.toString()) != null && kv.value is num)
+                int.parse(kv.key.toString()): (kv.value as num).toInt(),
+          });
+        }
+      }
+    }
+    final problemItems = <int>{};
+    final problemCustomers = <int>{};
+    final rejectedRecords = result['rejectedRecords'];
+    if (rejectedRecords is List) {
+      for (final r in rejectedRecords) {
+        if (r is! Map || r['localId'] is! int) continue;
+        final entity = r['entity'] == 'customer' ? 'customer' : 'item';
+        (entity == 'item' ? problemItems : problemCustomers).add(r['localId'] as int);
+        await _state.recordIssue(entity, r['localId'] as int,
+            code: (r['code'] as String?) ?? 'REJECTED',
+            field: r['field'] as String?,
+            message: (r['message'] as String?) ?? 'The server did not accept this record.');
+      }
+    }
+    final conflicts = result['conflicts'];
+    if (conflicts is List) {
+      for (final c in conflicts) {
+        if (c is! Map || c['localId'] is! int) continue;
+        final entity = c['entity'] == 'customer' ? 'customer' : 'item';
+        final id = c['localId'] as int;
+        (entity == 'item' ? problemItems : problemCustomers).add(id);
+        final current = c['current'];
+        if (current is Map<String, dynamic>) {
+          if (entity == 'item') {
+            await _itemRepo.upsertFromCloud(
+              _itemFromCloudJson(current, shopId, isDeleted: current['deletedAt'] != null),
+              images: (current['images'] as List?)?.cast<Map<String, dynamic>>() ?? const [],
+            );
+          } else {
+            await _customerRepo.upsertFromCloud(_customerFromCloudJson(current, shopId));
+          }
+          if (current['version'] is int) await _state.forceVersion(entity, id, current['version'] as int);
+        }
+        await _state.recordIssue(entity, id,
+            code: 'STALE_VERSION',
+            message: (c['message'] as String?) ??
+                'This record was changed on another device after your copy, so your edit was not applied. The newer version is now shown - please redo your change if you still need it.');
+      }
+    }
+    await _state.clearIssues('item', pushedItems.where((i) => !problemItems.contains(i)));
+    await _state.clearIssues('customer', pushedCustomers.where((i) => !problemCustomers.contains(i)));
+    return problemItems.length + problemCustomers.length;
   }
 
   /// `stockCorrections` from the sync response -> {itemLocalId: stock}.
@@ -627,12 +722,17 @@ class DataSyncRepository {
           existingUpdatedAt: existing?.updatedAt,
           isTombstone: isDeleted,
           cloudUpdatedAt: cloudUpdatedAt)) {
+        // Same edit we already hold (e.g. our own push echoed back): just learn its version.
+        if (existing != null && cloudUpdatedAt.isAtSameMomentAs(existing.updatedAt) && json['version'] is int) {
+          await _state.setVersions('item', {localId: json['version'] as int});
+        }
         continue;
       }
       await _itemRepo.upsertFromCloud(
         _itemFromCloudJson(json, shopId, isDeleted: isDeleted),
         images: (json['images'] as List?)?.cast<Map<String, dynamic>>() ?? const [],
       );
+      if (json['version'] is int) await _state.forceVersion('item', localId, json['version'] as int);
       touched.add(localId);
     }
     return touched;
@@ -652,9 +752,13 @@ class DataSyncRepository {
           existingUpdatedAt: existing?.updatedAt,
           isTombstone: isDeleted,
           cloudUpdatedAt: cloudUpdatedAt)) {
+        if (existing != null && cloudUpdatedAt.isAtSameMomentAs(existing.updatedAt) && json['version'] is int) {
+          await _state.setVersions('customer', {localId: json['version'] as int});
+        }
         continue;
       }
       await _customerRepo.upsertFromCloud(_customerFromCloudJson(json, shopId));
+      if (json['version'] is int) await _state.forceVersion('customer', localId, json['version'] as int);
       touched.add(localId);
     }
     return touched;
@@ -717,14 +821,40 @@ class DataSyncRepository {
     final sinceRaw = prefs.getString(AppConstants.keyLastPullSyncAt);
     final since = sinceRaw != null ? DateTime.tryParse(sinceRaw) : null;
 
-    final response = await _api.pull(token, since);
+    // Server-controlled cursor + paging (QA-SYNC-08). The cursor only moves
+    // forward after a page has been merged, so an interrupted pull resumes
+    // from the last merged page and a repeat delivery is harmless (merge is
+    // idempotent by localId / updatedAt).
+    var cursor = prefs.getString(AppConstants.keyLastPullCursor);
+    final touchedItems = <int>{};
+    final touchedCustomers = <int>{};
+    final touchedInvoices = <int>{};
+    final touchedPayments = <int>{};
+    Map<String, dynamic>? shopProfile;
+    String? serverTimeSeen;
+    var continuation = false;
+    for (var page = 0; page < 10000; page++) {
+      final response = await _api.pull(token, since,
+          cursor: cursor, continuation: continuation);
+      touchedItems.addAll(await _mergeItems(response['items'] as List? ?? const [], shopId));
+      touchedCustomers.addAll(await _mergeCustomers(response['customers'] as List? ?? const [], shopId));
+      touchedInvoices.addAll(await _mergeInvoices(response['invoices'] as List? ?? const [], shopId));
+      touchedPayments.addAll(await _mergePayments(response['payments'] as List? ?? const [], shopId));
+      shopProfile ??= response['shopProfile'] as Map<String, dynamic>?;
+      serverTimeSeen = response['serverTime'] as String? ?? serverTimeSeen;
+      final next = response['nextCursor']?.toString();
+      if (next != null) {
+        cursor = next;
+        await prefs.setString(AppConstants.keyLastPullCursor, next);
+      }
+      continuation = true;
+      if (response['hasMore'] != true || next == null) break;
+    }
+    final items = touchedItems;
+    final customers = touchedCustomers;
+    final invoices = touchedInvoices;
+    final payments = touchedPayments;
 
-    final items = await _mergeItems(response['items'] as List? ?? const [], shopId);
-    final customers = await _mergeCustomers(response['customers'] as List? ?? const [], shopId);
-    final invoices = await _mergeInvoices(response['invoices'] as List? ?? const [], shopId);
-    final payments = await _mergePayments(response['payments'] as List? ?? const [], shopId);
-
-    final shopProfile = response['shopProfile'] as Map<String, dynamic>?;
     if (shopProfile != null) {
       // The backend bumps Shop.updatedAt via Prisma's @updatedAt on *every*
       // successful sync (it also touches lastDataSyncAt on the same row),
@@ -767,7 +897,7 @@ class DataSyncRepository {
       }
     }
 
-    final serverTime = response['serverTime'] as String?;
+    final serverTime = serverTimeSeen;
     if (serverTime != null) {
       await prefs.setString(AppConstants.keyLastPullSyncAt, serverTime);
     }
@@ -823,48 +953,8 @@ class DataSyncRepository {
     );
   }
 
-  Invoice _invoiceFromCloudJson(Map<String, dynamic> json, int shopId) {
-    final localId = json['localId'] as int;
-    final itemsJson = (json['items'] as List?) ?? const [];
-    final items = itemsJson.map((raw) {
-      final item = raw as Map<String, dynamic>;
-      return InvoiceItem(
-        invoiceId: localId,
-        itemId: item['itemId'] as int,
-        itemName: item['itemName'] as String,
-        itemType: ItemType.fromDbValue(item['itemType'] as String?),
-        quantity: item['quantity'] as int,
-        sellingPrice: (item['sellingPrice'] as num).toDouble(),
-        gstRate: (item['gstRate'] as num?)?.toDouble() ?? 0,
-        gstAmount: (item['gstAmount'] as num?)?.toDouble() ?? 0,
-        lineTotal: (item['lineTotal'] as num).toDouble(),
-      );
-    }).toList();
-
-    return Invoice(
-      id: localId,
-      invoiceNumber: json['invoiceNumber'] as String,
-      shopId: shopId,
-      customerId: json['customerId'] as int?,
-      customerName: json['customerName'] as String? ?? 'Walk-in Customer',
-      subtotal: (json['subtotal'] as num).toDouble(),
-      discountType: json['discountType'] as String? ?? 'none',
-      discountValue: (json['discountValue'] as num?)?.toDouble() ?? 0,
-      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
-      gstAmount: (json['gstAmount'] as num?)?.toDouble() ?? 0,
-      grandTotal: (json['grandTotal'] as num).toDouble(),
-      receivedAmount: (json['receivedAmount'] as num?)?.toDouble() ?? 0,
-      pendingAmount: (json['pendingAmount'] as num?)?.toDouble() ?? 0,
-      paymentMode: json['paymentMode'] as String? ?? 'cash',
-      status: json['status'] as String? ?? 'paid',
-      notes: json['notes'] as String?,
-      isVoiceCreated: json['isVoiceCreated'] as bool? ?? false,
-      deletedAt: json['deletedAt'] != null ? DateTime.parse(json['deletedAt'] as String) : null,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: DateTime.parse(json['updatedAt'] as String),
-      items: items,
-    );
-  }
+  Invoice _invoiceFromCloudJson(Map<String, dynamic> json, int shopId) =>
+      invoiceFromCloudJson(json, shopId);
 
   PaymentTransaction _paymentFromCloudJson(Map<String, dynamic> json, int shopId) {
     return PaymentTransaction(
@@ -886,8 +976,9 @@ class DataSyncRepository {
     );
   }
 
-  Map<String, dynamic> _itemJson(Item p, List<ItemImage> images) => {
+  Map<String, dynamic> _itemJson(Item p, List<ItemImage> images, {int? baseVersion}) => {
         'localId': p.id,
+        if (baseVersion != null) 'baseVersion': baseVersion,
         'name': p.name,
         'sku': p.sku,
         'barcode': p.barcode,
@@ -922,8 +1013,9 @@ class DataSyncRepository {
         'updatedAt': p.updatedAt.toIso8601String(),
       };
 
-  Map<String, dynamic> _customerJson(Customer c) => {
+  Map<String, dynamic> _customerJson(Customer c, {int? baseVersion}) => {
         'localId': c.id,
+        if (baseVersion != null) 'baseVersion': baseVersion,
         'name': c.name,
         'phone': c.phone,
         'email': c.email,
@@ -960,6 +1052,10 @@ class DataSyncRepository {
         'calcVersion': inv.calcVersion,
         'taxOverrideType': inv.taxOverrideType,
         'taxOverrideValue': inv.taxOverrideValue,
+        // Return/cancellation audit; omitted when the bill was never returned so older servers see no change.
+        if (inv.originalGrandTotal != null) 'originalGrandTotal': inv.originalGrandTotal,
+        if (inv.originalReceivedAmount != null) 'originalReceivedAmount': inv.originalReceivedAmount,
+        if (inv.refundedAmount > 0) 'refundedAmount': inv.refundedAmount,
         'createdAt': inv.createdAt.toIso8601String(),
         'updatedAt': (inv.updatedAt ?? inv.createdAt).toIso8601String(),
         'items': inv.items
@@ -968,6 +1064,9 @@ class DataSyncRepository {
                   'itemId': item.itemId,
                   'itemName': item.itemName,
                   'itemType': item.itemType.dbValue,
+                  // Whether this line deducted stock when it was sold. Returns and
+                  // cancellations on ANY device must follow it, never the live item flag.
+                  'inventoryTracked': item.inventoryTracked,
                   'quantity': item.quantity,
                   'sellingPrice': item.sellingPrice,
                   'gstRate': item.gstRate,
@@ -1010,4 +1109,57 @@ class DataSyncRepository {
           'customerOutstandingBefore': p.customerOutstandingBefore,
         if (p.customerAdvanceBefore != null) 'customerAdvanceBefore': p.customerAdvanceBefore,
       };
+}
+
+/// Builds a local [Invoice] from a cloud pull payload (top-level so it can be tested).
+@visibleForTesting
+Invoice invoiceFromCloudJson(Map<String, dynamic> json, int shopId) {
+  final localId = json['localId'] as int;
+  final itemsJson = (json['items'] as List?) ?? const [];
+  final items = itemsJson.map((raw) {
+    final item = raw as Map<String, dynamic>;
+    return InvoiceItem(
+      invoiceId: localId,
+      itemId: item['itemId'] as int,
+      itemName: item['itemName'] as String,
+      itemType: ItemType.fromDbValue(item['itemType'] as String?),
+      // Older servers do not send the flag: a service never tracked stock,
+      // anything else is assumed to have (the historical default).
+      inventoryTracked: item['inventoryTracked'] as bool? ??
+          ItemType.fromDbValue(item['itemType'] as String?) != ItemType.service,
+      quantity: item['quantity'] as int,
+      sellingPrice: (item['sellingPrice'] as num).toDouble(),
+      gstRate: (item['gstRate'] as num?)?.toDouble() ?? 0,
+      gstAmount: (item['gstAmount'] as num?)?.toDouble() ?? 0,
+      lineTotal: (item['lineTotal'] as num).toDouble(),
+      returnedQuantity: (item['returnedQuantity'] as num?)?.toInt() ?? 0,
+    );
+  }).toList();
+
+  return Invoice(
+    id: localId,
+    invoiceNumber: json['invoiceNumber'] as String,
+    shopId: shopId,
+    customerId: json['customerId'] as int?,
+    customerName: json['customerName'] as String? ?? 'Walk-in Customer',
+    subtotal: (json['subtotal'] as num).toDouble(),
+    discountType: json['discountType'] as String? ?? 'none',
+    discountValue: (json['discountValue'] as num?)?.toDouble() ?? 0,
+    discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
+    gstAmount: (json['gstAmount'] as num?)?.toDouble() ?? 0,
+    grandTotal: (json['grandTotal'] as num).toDouble(),
+    receivedAmount: (json['receivedAmount'] as num?)?.toDouble() ?? 0,
+    pendingAmount: (json['pendingAmount'] as num?)?.toDouble() ?? 0,
+    paymentMode: json['paymentMode'] as String? ?? 'cash',
+    status: json['status'] as String? ?? 'paid',
+    notes: json['notes'] as String?,
+    isVoiceCreated: json['isVoiceCreated'] as bool? ?? false,
+    originalGrandTotal: (json['originalGrandTotal'] as num?)?.toDouble(),
+    originalReceivedAmount: (json['originalReceivedAmount'] as num?)?.toDouble(),
+    refundedAmount: (json['refundedAmount'] as num?)?.toDouble() ?? 0,
+    deletedAt: json['deletedAt'] != null ? DateTime.parse(json['deletedAt'] as String) : null,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    updatedAt: DateTime.parse(json['updatedAt'] as String),
+    items: items,
+  );
 }

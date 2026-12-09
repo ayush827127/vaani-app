@@ -85,7 +85,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
     // TOP_PRODUCT_TODAY
     if (_matchesIntent(query, ['what sold most', 'best item', 'top item', 'best seller', 'top item'])) {
       final result = await db.rawQuery('''
-        SELECT p.name, SUM(ii.quantity) as qty FROM invoice_items ii
+        SELECT p.name, SUM(ii.quantity - COALESCE(ii.returned_quantity, 0)) as qty FROM invoice_items ii
         JOIN items p ON p.id = ii.item_id
         JOIN invoices i ON i.id = ii.invoice_id
         WHERE i.shop_id = ? AND DATE(i.created_at) = ? AND i.deleted_at IS NULL AND i.status != 'cancelled'
@@ -109,10 +109,14 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
     // PROFIT_TODAY
     if (_matchesIntent(query, ['profit today', 'aaj ka profit', 'earnings', 'how much profit', 'net profit'])) {
       final result = await db.rawQuery('''
-        SELECT COALESCE(SUM(i.grand_total) - SUM(ii.quantity * ii.cost_price), 0) as profit
-        FROM invoices i JOIN invoice_items ii ON ii.invoice_id = i.id
-        WHERE i.shop_id = ? AND DATE(i.created_at) = ? AND i.deleted_at IS NULL AND i.status != 'cancelled'
-      ''', [_shopId, today]);
+        SELECT
+          COALESCE((SELECT SUM(grand_total) FROM invoices
+                    WHERE shop_id = ? AND DATE(created_at) = ? AND deleted_at IS NULL AND status != 'cancelled'), 0)
+          - COALESCE((SELECT SUM((ii.quantity - COALESCE(ii.returned_quantity, 0)) * ii.cost_price)
+                      FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+                      WHERE i.shop_id = ? AND DATE(i.created_at) = ? AND i.deleted_at IS NULL AND i.status != 'cancelled'), 0)
+          as profit
+      ''', [_shopId, today, _shopId, today]);
       final profit = (result.first['profit'] as num).toDouble();
       return '🟢 Today\'s estimated profit is ${AppFormatters.formatCurrency(profit.toDouble())}. Great going, $_ownerName!';
     }

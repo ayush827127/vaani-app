@@ -27,6 +27,7 @@ import '../../../shared/widgets/item_avatar.dart';
 import '../../../shared/widgets/barcode_scanner_screen.dart';
 import '../../../shared/widgets/shell_scaffold_key.dart';
 import '../../../core/utils/permission_service.dart';
+import '../../../core/utils/phone_validator.dart';
 import '../../../core/services/voice_recognition_service.dart';
 import '../widgets/payment_bottom_sheet.dart';
 import '../../../l10n/l10n_extensions.dart';
@@ -158,9 +159,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Reload the item list whenever this screen becomes active again
-    // (e.g. returning from item edit via a different route).
-    if (_shopId > 0) _loadItems();
+    // The catalogue is loaded once by _init(); later refreshes come from
+    // explicit triggers (sync events, returning from Add Item). Reloading on
+    // every dependency change (keyboard, theme, locale, text scale) re-ran
+    // the whole query for a large catalogue each time (QA-PERF-02).
+    if (_shopId > 0 && !_itemsLoadedOnce) _loadItems();
   }
 
   Future<void> _init() async {
@@ -197,12 +200,37 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     if (backendBaseUrl.isNotEmpty && shopToken != null && shopToken.isNotEmpty) {
       _voiceParser = VoiceActionParser(backendBaseUrl, shopToken);
     }
+    // Items and customers are independent: load them concurrently.
+    final customersFuture = getIt<CustomerRepository>().getAllCustomers(_shopId);
     await _loadItems();
-    final customers = await getIt<CustomerRepository>().getAllCustomers(_shopId);
+    final customers = await customersFuture;
     if (mounted) setState(() => _customers = customers);
   }
 
+  bool _itemsLoadedOnce = false;
+  bool _itemsLoading = false;
+  bool _itemsReloadQueued = false;
+
   Future<void> _loadItems() async {
+    // Coalesce overlapping requests: one query in flight, at most one queued.
+    if (_itemsLoading) {
+      _itemsReloadQueued = true;
+      return;
+    }
+    _itemsLoading = true;
+    _itemsLoadedOnce = true;
+    try {
+      await _loadItemsOnce();
+    } finally {
+      _itemsLoading = false;
+    }
+    if (_itemsReloadQueued) {
+      _itemsReloadQueued = false;
+      await _loadItems();
+    }
+  }
+
+  Future<void> _loadItemsOnce() async {
     final items = await getIt<ItemRepository>().getAllItems(_shopId);
     if (mounted) {
       setState(() {
@@ -810,6 +838,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       onSuccess: () async {
         final refreshed = await getIt<CustomerRepository>().getAllCustomers(_shopId);
         if (mounted) setState(() => _customers = refreshed);
+        // The sale just deducted stock: refresh the grid's Qty badges (the
+        // catalogue is no longer reloaded on every rebuild trigger).
+        await _loadItems();
         if (!mounted) return;
         ref.read(cartProvider.notifier).clear();
         setState(() {
@@ -3509,6 +3540,7 @@ class _AddCustomerDialog extends StatefulWidget {
 class _AddCustomerDialogState extends State<_AddCustomerDialog> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _phoneCtrl;
+  String? _phoneError;
 
   @override
   void initState() {
@@ -3583,7 +3615,10 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
           const SizedBox(height: 8),
           TextField(
             controller: _phoneCtrl,
-            decoration: InputDecoration(labelText: 'Phone', labelStyle: TextStyle(color: c.textSecondary)),
+            onChanged: (_) {
+              if (_phoneError != null) setState(() => _phoneError = null);
+            },
+            decoration: InputDecoration(labelText: 'Phone', errorText: _phoneError, labelStyle: TextStyle(color: c.textSecondary)),
             style: TextStyle(color: c.textPrimary),
             keyboardType: TextInputType.phone,
           ),
@@ -3595,7 +3630,15 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
           child: Text('Cancel', style: TextStyle(color: c.textSecondary)),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context, (name: _nameCtrl.text, phone: _phoneCtrl.text)),
+          onPressed: () {
+            final problem = validateCustomerPhone(_phoneCtrl.text);
+            if (problem != null) {
+              setState(() => _phoneError = problem);
+              return;
+            }
+            final cleaned = _phoneCtrl.text.trim().isEmpty ? '' : (cleanContactPhoneNumber(_phoneCtrl.text) ?? _phoneCtrl.text.trim());
+            Navigator.pop(context, (name: _nameCtrl.text, phone: cleaned));
+          },
           child: const Text('Add Customer', style: TextStyle(color: AppColors.primaryLight)),
         ),
       ],

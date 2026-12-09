@@ -360,6 +360,43 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 23) {
+      // QA-SYNC-11 / QA-VAL-ITEM-01: server record versions and per-record sync issues.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_versions (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_sync_issues (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        field TEXT,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
+    }
+    if (oldVersion < 22) {
+      final invoicesTable22 = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='invoices'");
+      if (invoicesTable22.isNotEmpty) {
+        final cols22 = (await db.rawQuery('PRAGMA table_info(invoices)'))
+            .map((c) => c['name'] as String)
+            .toSet();
+        Future<void> add22(String name, String ddl) async {
+          if (!cols22.contains(name)) await db.execute('ALTER TABLE invoices ADD COLUMN $name $ddl');
+        }
+        await add22('original_grand_total', 'REAL');
+        await add22('original_received_amount', 'REAL');
+        await add22('refunded_amount', 'REAL NOT NULL DEFAULT 0');
+      }
+    }
     if (oldVersion < 21) {
       // P0 (QA-FIN-01 / QA-SYNC-01..04): money normalised to whole paise,
       // invoice calc version + tax override, persistent sync state.
@@ -460,6 +497,25 @@ class DatabaseHelper {
   }
 
   Future<void> _createTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_versions (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_sync_issues (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        field TEXT,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS shops (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -594,6 +650,13 @@ class DatabaseHelper {
         sync_error_code TEXT,
         sync_error_message TEXT,
         conflict_at TEXT,
+        -- v22 (QA-RET-04): what the bill was worth and how much had been paid
+        -- BEFORE any return/void touched it, and the running total handed back
+        -- (cash) or credited back (customer advance). grand_total/received_amount
+        -- keep describing the bill as it stands now.
+        original_grand_total REAL,
+        original_received_amount REAL,
+        refunded_amount REAL NOT NULL DEFAULT 0,
         deleted_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT,
@@ -740,6 +803,8 @@ class DatabaseHelper {
     // and categories were missing here — both reference shops/customers, so
     // skipping them left orphaned rows behind after every reset (account
     // deletion, and now also createShop()'s wipe-before-create).
+    await db.delete('record_versions');
+    await db.delete('record_sync_issues');
     await db.delete('payment_transactions');
     await db.delete('inventory_transactions');
     await db.delete('invoice_items');

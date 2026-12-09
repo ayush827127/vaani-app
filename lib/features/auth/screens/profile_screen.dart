@@ -22,6 +22,7 @@ import '../../subscription/models/subscription_status.dart';
 import '../../subscription/providers/subscription_provider.dart';
 import '../../subscription/repositories/subscription_repository.dart';
 import '../../sync/repositories/data_sync_repository.dart';
+import '../../sync/repositories/record_sync_state_repository.dart';
 import '../../../l10n/l10n_extensions.dart';
 
 const _kNotifKey = 'notif_enabled';
@@ -132,7 +133,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final shop = await getIt<ShopRepository>().getShop();
     final conflicts = shop?.id == null
         ? 0
-        : await getIt<InvoiceRepository>().countConflictInvoices(shop!.id!);
+        : await getIt<InvoiceRepository>().countConflictInvoices(shop!.id!) +
+            await RecordSyncStateRepository().countIssues();
     if (!mounted) return;
     setState(() {
       _lastSyncedAt = lastSyncedAt;
@@ -532,7 +534,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         _SettingsTile(
                           icon: Icons.warning_amber_rounded,
                           title: 'Sync issues ($_syncConflicts)',
-                          subtitle: '$_syncConflicts bill(s) saved on this phone but not accepted by the cloud',
+                          subtitle: '$_syncConflicts record(s) saved on this phone need attention (not accepted by the cloud)',
                           color: AppColors.warning,
                           onTap: () async {
                             await context.push('/profile/sync-issues');

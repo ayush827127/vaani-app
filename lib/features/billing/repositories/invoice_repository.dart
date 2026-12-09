@@ -716,7 +716,19 @@ class InvoiceRepository {
           whereArgs: [clashId],
         );
       }
+      // The local return audit is not part of the sync payload: keep it
+      // when a pull replaces this row.
+      final audit = await txn.query('invoices',
+          columns: ['original_grand_total', 'original_received_amount', 'refunded_amount'],
+          where: 'id = ?', whereArgs: [invoice.id]);
       final map = invoice.toMap();
+      // Merge local and cloud audit monotonically: originals are set once (local wins), refunded
+      // only ever grows - a pull can never erase or shrink the payment history.
+      final localAudit = audit.isNotEmpty ? audit.first : const <String, Object?>{};
+      map['original_grand_total'] = localAudit['original_grand_total'] ?? invoice.originalGrandTotal;
+      map['original_received_amount'] = localAudit['original_received_amount'] ?? invoice.originalReceivedAmount;
+      final localRefunded = (localAudit['refunded_amount'] as num?)?.toDouble() ?? 0;
+      map['refunded_amount'] = localRefunded > invoice.refundedAmount ? localRefunded : invoice.refundedAmount;
       map['deleted_at'] = invoice.deletedAt?.toIso8601String();
       // A bill that came down from the cloud is, by definition, on the server.
       map['sync_status'] = 'synced';
@@ -728,6 +740,8 @@ class InvoiceRepository {
           'invoice_id': invoice.id,
           'item_id': item.itemId,
           'item_name': item.itemName,
+          'item_type': item.itemType.dbValue,
+          'inventory_tracked': item.inventoryTracked ? 1 : 0,
           'quantity': item.quantity,
           'selling_price': item.sellingPrice,
           'gst_rate': item.gstRate,
@@ -738,6 +752,22 @@ class InvoiceRepository {
         });
       }
     });
+  }
+
+  /// What a returned/cancelled bill was worth and had received before any
+  /// reversal, and how much has been handed or credited back since (QA-RET-04).
+  /// Null originals = the bill was never returned or voided.
+  Future<({double? originalGrandTotal, double? originalReceived, double refunded})> getReturnAudit(int invoiceId) async {
+    final db = await _db.database;
+    final r = await db.query('invoices',
+        columns: ['original_grand_total', 'original_received_amount', 'refunded_amount'],
+        where: 'id = ?', whereArgs: [invoiceId]);
+    if (r.isEmpty) return (originalGrandTotal: null, originalReceived: null, refunded: 0.0);
+    return (
+      originalGrandTotal: (r.first['original_grand_total'] as num?)?.toDouble(),
+      originalReceived: (r.first['original_received_amount'] as num?)?.toDouble(),
+      refunded: (r.first['refunded_amount'] as num?)?.toDouble() ?? 0.0,
+    );
   }
 
   // -- Cloud-sync state ------------------------------------------------------
@@ -909,6 +939,19 @@ class InvoiceRepository {
   /// same as [voidInvoice].
   Future<void> returnItems(int invoiceId, Map<int, int> returns) async {
     if (returns.isEmpty || returns.values.every((q) => q <= 0)) return;
+    // A second submission for the same invoice while one is still running
+    // (double tap, retry) is dropped instead of returning the units twice.
+    if (!_returnsInFlight.add(invoiceId)) return;
+    try {
+      await _returnItemsLocked(invoiceId, returns);
+    } finally {
+      _returnsInFlight.remove(invoiceId);
+    }
+  }
+
+  final Set<int> _returnsInFlight = <int>{};
+
+  Future<void> _returnItemsLocked(int invoiceId, Map<int, int> returns) async {
     final db = await _db.database;
     await db.transaction((txn) async {
       final invRows = await txn.query('invoices', where: 'id = ?', whereArgs: [invoiceId]);
@@ -981,12 +1024,6 @@ class InvoiceRepository {
     required String note,
   }) async {
     final now = DateTime.now().toIso8601String();
-    final discountRatio = invoice.subtotal > 0
-        ? (invoice.discountAmount / invoice.subtotal).clamp(0.0, 1.0)
-        : 0.0;
-
-    double reversedSubtotal = 0;
-    double reversedGst = 0;
     double reversedCost = 0;
     int reversedQtyTotal = 0;
 
@@ -996,8 +1033,6 @@ class InvoiceRepository {
       if (qtyToReverse == null || qtyToReverse <= 0) continue;
 
       final itemId = row['item_id'] as int;
-      final unitPrice = (row['selling_price'] as num).toDouble();
-      final gstRate = (row['gst_rate'] as num?)?.toDouble() ?? 0;
       final costPrice = (row['cost_price'] as num?)?.toDouble() ?? 0;
       final returnedSoFar = row['returned_quantity'] as int? ?? 0;
       // Whether THIS line actually deducted stock at sale time — not the
@@ -1007,12 +1042,6 @@ class InvoiceRepository {
       // "restore" stock that was never touched in the first place.
       final wasInventoryTracked = (row['inventory_tracked'] as int? ?? 1) == 1;
 
-      final lineReversed = unitPrice * qtyToReverse;
-      final taxableReversed = lineReversed * (1 - discountRatio);
-      final gstReversed = taxableReversed * gstRate / 100;
-
-      reversedSubtotal += lineReversed;
-      reversedGst += gstReversed;
       reversedCost += costPrice * qtyToReverse;
       reversedQtyTotal += qtyToReverse;
 
@@ -1045,19 +1074,53 @@ class InvoiceRepository {
         'invoice_items',
         {'returned_quantity': returnedSoFar + qtyToReverse},
         where: 'id = ?',
-        whereArgs: [itemId],
+        whereArgs: [invoiceItemId],
       );
     }
 
     if (reversedQtyTotal == 0) return;
 
-    final reversedDiscount = reversedSubtotal * discountRatio;
-    final reversedTotal = (reversedSubtotal - reversedDiscount) + reversedGst;
-
-    final newSubtotal = Money.round2(invoice.subtotal - reversedSubtotal);
-    final newDiscountAmount = Money.round2(invoice.discountAmount - reversedDiscount);
-    final newGstAmount = Money.round2(invoice.gstAmount - reversedGst);
-    final newGrandTotal = Money.round2(invoice.grandTotal - reversedTotal);
+    // QA-RET-01: recompute the whole invoice from what REMAINS, in integer
+    // paise with the same engine used at billing time, instead of subtracting
+    // floating-point slices. The result is a pure function of the remaining
+    // quantities, so successive/cumulative returns cannot drift and always
+    // satisfy grand = subtotal - discount + GST (which the server re-checks).
+    final remainingLines = <MoneyLine>[];
+    for (final row in itemRows) {
+      final id = row['id'] as int;
+      final left = (row['quantity'] as int) -
+          (row['returned_quantity'] as int? ?? 0) -
+          (reversals[id] ?? 0);
+      if (left <= 0) continue;
+      remainingLines.add(MoneyLine(
+          (row['selling_price'] as num), left, (row['gst_rate'] as num?) ?? 0));
+    }
+    final oldSubtotalPaise = Money.toPaise(invoice.subtotal);
+    final newSubtotalPaise = remainingLines.fold<int>(
+        0, (a, l) => a + Money.linePaise(l.price, l.qty));
+    // Flat discounts / flat tax overrides are prorated by the value that
+    // remains; percentage ones are re-derived exactly from the remainder.
+    num proratedFlat(num flat) => oldSubtotalPaise <= 0
+        ? 0
+        : Money.fromPaise(
+            (Money.toPaise(flat) * newSubtotalPaise * 2 + oldSubtotalPaise) ~/
+                (2 * oldSubtotalPaise));
+    final remTotals = Money.computeInvoice(
+      remainingLines,
+      discountType: invoice.discountType,
+      discountValue:
+          invoice.discountType == 'flat' ? proratedFlat(invoice.discountAmount) : invoice.discountValue,
+      taxOverrideType: invoice.taxOverrideType,
+      taxOverrideValue: invoice.taxOverrideType == 'flat'
+          ? proratedFlat(invoice.gstAmount)
+          : invoice.taxOverrideValue,
+    );
+    final reversedTotal = Money.fromPaise(
+        Money.toPaise(invoice.grandTotal) - remTotals.grandTotal);
+    final newSubtotal = Money.fromPaise(remTotals.subtotal);
+    final newDiscountAmount = Money.fromPaise(remTotals.discount);
+    final newGstAmount = Money.fromPaise(remTotals.gst);
+    final newGrandTotal = Money.fromPaise(remTotals.grandTotal);
 
     // invoice.receivedAmount is the running total already credited to this
     // invoice (set at creation, and kept current by both
@@ -1082,6 +1145,14 @@ class InvoiceRepository {
         ? AppConstants.statusPaid
         : (newReceived > 0 ? AppConstants.statusPartialPaid : AppConstants.statusPending);
 
+    // QA-RET-04: keep the bill's pre-return value and what was paid on it
+    // (first reversal only), and add up everything handed/credited back.
+    final givenBack = Money.round2(alreadyReceived - newReceived);
+    final auditRow = await txn.query('invoices',
+        columns: ['original_grand_total', 'refunded_amount'], where: 'id = ?', whereArgs: [invoice.id]);
+    final hasOriginal = auditRow.isNotEmpty && auditRow.first['original_grand_total'] != null;
+    final refundedBefore = (auditRow.isNotEmpty ? (auditRow.first['refunded_amount'] as num?) : null)?.toDouble() ?? 0;
+
     await txn.update(
       'invoices',
       {
@@ -1092,6 +1163,9 @@ class InvoiceRepository {
         'received_amount': newReceived,
         'pending_amount': newPending,
         'status': newStatus,
+        if (!hasOriginal) 'original_grand_total': invoice.grandTotal,
+        if (!hasOriginal) 'original_received_amount': invoice.receivedAmount,
+        'refunded_amount': Money.round2(refundedBefore + givenBack),
         'updated_at': now,
       },
       where: 'id = ?',

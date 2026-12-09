@@ -15,12 +15,30 @@ class ItemRepository {
       whereArgs: [shopId],
       orderBy: 'name ASC',
     );
-    final items = <Item>[];
-    for (final row in rows) {
-      final aliases = await _getAliases(row['id'] as int);
-      items.add(Item.fromMap(row, aliases: aliases));
+    return _withAliases(db, rows);
+  }
+
+  /// Builds Items for [rows] with ONE aliases query instead of one query per
+  /// item (QA-PERF-02: 1,010 sequential queries made New Bill take ~10 s).
+  Future<List<Item>> _withAliases(Database db, List<Map<String, Object?>> rows) async {
+    if (rows.isEmpty) return <Item>[];
+    final byItem = <int, List<String>>{};
+    // Chunked IN-lists stay under SQLite's variable limit; the common case
+    // (< 900 rows) is a single query.
+    for (var start = 0; start < rows.length; start += 900) {
+      final end = start + 900 > rows.length ? rows.length : start + 900;
+      final ids = [for (var i = start; i < end; i++) rows[i]['id'] as int];
+      final placeholders = List.filled(ids.length, '?').join(',');
+      final aliasRows = await db.rawQuery(
+          'SELECT item_id, alias FROM item_aliases WHERE item_id IN ($placeholders)', ids);
+      for (final r in aliasRows) {
+        (byItem[r['item_id'] as int] ??= <String>[]).add(r['alias'] as String);
+      }
     }
-    return items;
+    return [
+      for (final row in rows)
+        Item.fromMap(row, aliases: byItem[row['id'] as int] ?? const <String>[]),
+    ];
   }
 
   Future<List<Item>> getLowStockItems(int shopId) async {
@@ -33,12 +51,7 @@ class ItemRepository {
       'SELECT * FROM items WHERE shop_id = ? AND is_active = 1 AND stock_quantity > 0 AND stock_quantity <= reorder_level ORDER BY stock_quantity ASC',
       [shopId],
     );
-    final items = <Item>[];
-    for (final row in rows) {
-      final aliases = await _getAliases(row['id'] as int);
-      items.add(Item.fromMap(row, aliases: aliases));
-    }
-    return items;
+    return _withAliases(db, rows);
   }
 
   /// Case-insensitive exact-name match — used to match a bulk-import sheet

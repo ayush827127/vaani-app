@@ -18,7 +18,8 @@ void main() {
   databaseFactory = databaseFactoryFfi;
   late Directory tmp;
   setUp(() => tmp = Directory.systemTemp.createTempSync('vaani_v21_real'));
-  tearDown(() => tmp.deleteSync(recursive: true));
+  // Windows can still hold the SQLite file for a moment (antivirus/indexer): a failed cleanup must not fail the test.
+  tearDown(() { try { tmp.deleteSync(recursive: true); } on FileSystemException { /* temp dir, cleaned up later */ } });
 
   Future<void> createV20(Database db) async {
     await db.execute('CREATE TABLE customers (id INTEGER PRIMARY KEY AUTOINCREMENT, shop_id INTEGER NOT NULL, name TEXT NOT NULL, phone TEXT, total_purchases REAL NOT NULL DEFAULT 0, total_bills INTEGER NOT NULL DEFAULT 0, total_outstanding REAL NOT NULL DEFAULT 0, advance_balance REAL NOT NULL DEFAULT 0, deleted_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)');
@@ -99,7 +100,7 @@ void main() {
     final idsBefore = (await db0.rawQuery('SELECT id FROM invoices ORDER BY id')).map((r) => r['id']).toList();
     await db0.close();
 
-    final db = await openDatabase(path, version: 21, onUpgrade: (db, o, n) => DatabaseHelper.upgradeForTesting(db, o, n));
+    final db = await openDatabase(path, version: 23, onUpgrade: (db, o, n) => DatabaseHelper.upgradeForTesting(db, o, n));
 
     for (final t in countsBefore.keys) {
       expect(Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM $t')), countsBefore[t], reason: '$t row count');
@@ -142,8 +143,13 @@ void main() {
     final cols = (await db.rawQuery('PRAGMA table_info(invoices)')).map((c) => c['name']).toSet();
     expect(cols, containsAll(['calc_version', 'tax_override_type', 'tax_override_value', 'sync_status', 'sync_error_code', 'sync_error_message', 'conflict_at']));
     expect(Sqflite.firstIntValue(await db.rawQuery("SELECT COUNT(*) FROM invoices WHERE calc_version <> 0 OR sync_status <> 'pending'")), 0);
+    // v22 (QA-RET-04): return/cancel audit columns exist; legacy rows get safe defaults (no invented history)
+    expect(cols, containsAll(['original_grand_total', 'original_received_amount', 'refunded_amount']));
+    expect(Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM invoices WHERE original_grand_total IS NOT NULL OR original_received_amount IS NOT NULL OR refunded_amount <> 0')), 0);
+    // upgrading again (re-run of the same step) is harmless: guarded ALTERs
+    await DatabaseHelper.upgradeForTesting(db, 21, 22);
     // a v21 write works on the migrated table
     await db.insert('invoices', {'invoice_number': 'INV-NEW', 'shop_id': 1, 'subtotal': 10.01, 'grand_total': 10.51, 'received_amount': 10.51, 'calc_version': 1, 'created_at': DateTime.now().toIso8601String()});
     await db.close();
-  });
+  }, timeout: const Timeout(Duration(minutes: 3))); // ~20 s alone; the full suite runs files in parallel
 }

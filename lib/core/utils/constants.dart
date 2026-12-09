@@ -1,7 +1,7 @@
 class AppConstants {
   static const String appName = 'Vaani';
   static const String dbName = 'vaani.db';
-  static const int dbVersion = 21;
+  static const int dbVersion = 23;
 
   // Resource-cap numbers (voice/manual invoice limits, staff limit) used to
   // live here as hardcoded constants keyed to "the Basic plan" by name.
@@ -28,6 +28,8 @@ class AppConstants {
   // this one is stamped from the backend's own serverTime, so pull's "since"
   // comparison is never thrown off by the phone's clock being wrong.
   static const String keyLastPullSyncAt = 'last_pull_sync_at';
+  /// Server-issued change cursor (opaque). Replaces client-timestamp pulls.
+  static const String keyLastPullCursor = 'last_pull_cursor';
   static const String keyPendingOtpToken = 'pending_otp_token';
 
   // GST rates

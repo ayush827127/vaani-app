@@ -7,7 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
+import '../../../core/db/backup_restore_service.dart';
 import '../../../core/db/database_helper.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/constants.dart';
@@ -93,41 +93,48 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
   }
 
   Future<void> _restoreBackup() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['db'],
-    );
+    // FileType.any: Android has no registered MIME type for ".db", so a
+    // custom ["db"] filter made the picker throw "Unsupported filter"
+    // (QA-BKP-01). The file's real validity is checked by content below.
+    final FilePickerResult? result;
+    try {
+      result = await FilePicker.platform.pickFiles(type: FileType.any);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: const Text('Could not open the file picker. Please try again.'),
+            backgroundColor: context.colors.danger));
+      }
+      return;
+    }
     final pickedPath = result?.files.single.path;
     if (pickedPath == null || !mounted) return;
+
+    // Reject bad files BEFORE asking the user to confirm a destructive step.
+    final precheck = await BackupRestoreService.validate(pickedPath);
+    if (!precheck.ok) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(precheck.reason ?? 'This file is not a valid Vaani backup'),
+            backgroundColor: context.colors.danger));
+      }
+      return;
+    }
 
     final confirmed = await _confirmRestore();
     if (confirmed != true || !mounted) return;
 
     setState(() => _isRestoring = true);
     try {
-      // Validate before touching the live database: open the picked file
-      // read-only and check it actually has Vaani's schema, so a wrong file
-      // fails loudly here instead of bricking the app's own database.
-      final pickedDb = await openDatabase(pickedPath, readOnly: true);
-      final tables = await pickedDb.rawQuery(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'shops'");
-      await pickedDb.close();
-      if (tables.isEmpty) {
-        throw Exception('This file is not a valid Vaani backup');
-      }
-
-      await DatabaseHelper.instance.close();
-
       final appDir = await getApplicationDocumentsDirectory();
       final dbPath = p.join(appDir.path, 'vaani.db');
-      // Clear any leftover WAL/SHM sidecar files from the *current* database
-      // — otherwise SQLite would try to replay them against the freshly
-      // restored main file on next open.
-      for (final suffix in ['', '-wal', '-shm']) {
-        final f = File('$dbPath$suffix');
-        if (await f.exists()) await f.delete();
-      }
-      await File(pickedPath).copy(dbPath);
+      // Validates a staged copy, keeps a rollback copy of the current
+      // database, installs, re-validates, and rolls back on any failure.
+      await BackupRestoreService.restore(
+        pickedPath: pickedPath,
+        dbPath: dbPath,
+        closeLiveDb: () => DatabaseHelper.instance.close(),
+      );
 
       // The restored data's state relative to the cloud is unknown — it
       // could be older (this backup predates some cloud-side edits) or
@@ -141,12 +148,13 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(AppConstants.keyLastFullSyncAt);
       await prefs.remove(AppConstants.keyLastPullSyncAt);
+      await prefs.remove(AppConstants.keyLastPullCursor);
 
       if (mounted) await _showRestoredDialog();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Restore failed: $e'), backgroundColor: context.colors.danger),
+          SnackBar(content: Text('$e'.replaceFirst('Exception: ', '')), backgroundColor: context.colors.danger),
         );
       }
     }
