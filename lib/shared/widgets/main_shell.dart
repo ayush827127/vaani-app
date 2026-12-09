@@ -10,10 +10,8 @@ import '../../core/services/voice_recognition_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../features/billing/providers/billing_providers.dart';
 import '../../features/printer/providers/printer_provider.dart';
-import '../../features/subscription/providers/subscription_provider.dart';
 import '../../l10n/l10n_extensions.dart';
-import 'common_drawer.dart';
-import 'shell_scaffold_key.dart';
+import '../../features/billing/utils/billing_entry.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -24,25 +22,21 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell> {
-  // Tab 3 points to /customers — Customers replaces Bills as the primary
-  // footer destination (the ledger/udhar view is what shopkeepers reach
-  // for most); Bills is still fully there, just one tap further in: from
-  // Home's recent bills, or a customer's own Bills tab. /billing (the
-  // new-bill/checkout screen) stays reachable only via the mic button, as
-  // before — it was never a footer destination itself.
-  static const _routes = ['/home', '/inventory', '', '/customers', ''];
+  // Approved navigation (UI/UX redesign): Home, Bills, Speak, Items,
+  // Customers. The old drawer is gone; Profile lives behind the avatar on
+  // Home, and Reports / AI Manager are Home quick actions. Speak (slot 2) is
+  // the voice button, not a route.
+  static const _routes = ['/home', '/bills', '', '/inventory', '/customers'];
 
   static int _indexFromPath(String path) {
     if (path.startsWith('/home')) return 0;
-    if (path.startsWith('/inventory')) return 1;
-    if (path.startsWith('/customers')) return 3;
-    if (path.startsWith('/profile')) return 4;
-    // /billing (checkout) and /bills (the bill list, now reached from
-    // inside a customer or Home rather than its own tab) are reached via
-    // the mic button or a push from elsewhere — neither is a footer
-    // destination anymore, so nothing here should light up as "current".
-    if (path.startsWith('/billing') || path.startsWith('/bills')) return -1;
-    return 0;
+    // New Bill is part of the billing flow, so Bills stays highlighted.
+    if (path.startsWith('/bills') || path.startsWith('/billing')) return 1;
+    if (path.startsWith('/inventory')) return 3;
+    if (path.startsWith('/customers')) return 4;
+    // Profile, Reports, AI Manager and other pushed screens are not footer
+    // destinations, so nothing lights up as "current".
+    return -1;
   }
 
   @override
@@ -68,41 +62,31 @@ class _MainShellState extends ConsumerState<MainShell> {
         : Colors.black.withValues(alpha: 0.08);
 
     void onTap(int index) {
-      if (index == 4) {
-        // Profile isn't a peer tab with its own persistent body like
-        // Home/Items/Customers below — it's a drill-down screen, so it's
-        // pushed (real back-stack entry) rather than go()'d (which would
-        // replace history and leave nothing for Android Back to pop to).
-        context.push('/profile');
-        return;
-      }
       final route = _routes[index];
-      // Switching between the actual footer tabs stays go() — each tap
-      // replaces the shell's current location rather than stacking, so
-      // repeatedly bouncing between Home/Items/Customers can never build
-      // up a deep or duplicated back stack.
+      // Switching between footer tabs uses go() — each tap replaces the
+      // shell's current location rather than stacking, so bouncing between
+      // tabs can never build a deep or duplicated back stack.
       if (route.isNotEmpty) context.go(route);
     }
 
     return Scaffold(
-      key: shellScaffoldKey,
-      drawer: const CommonDrawer(),
       body: widget.child,
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: navBg,
+          border: Border(top: BorderSide(color: context.colors.divider)),
           boxShadow: [BoxShadow(color: shadowColor, blurRadius: 12)],
         ),
         child: SafeArea(
-          child: SizedBox(
-            height: 64,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 68),
             child: Row(
               children: [
-                ShellNavItem(icon: Icons.home_rounded,         label: l10n.home,      index: 0, current: currentIndex, onTap: onTap, cs: cs),
-                ShellNavItem(icon: Icons.inventory_2_rounded,  label: l10n.items,     index: 1, current: currentIndex, onTap: onTap, cs: cs),
-                const _VoiceFAB(),
-                ShellNavItem(icon: Icons.people_alt_rounded,   label: l10n.customers, index: 3, current: currentIndex, onTap: onTap, cs: cs),
-                ShellNavItem(icon: Icons.person_rounded,       label: l10n.profile,   index: 4, current: currentIndex, onTap: onTap, cs: cs),
+                ShellNavItem(icon: Icons.home_rounded,          label: l10n.home,      index: 0, current: currentIndex, onTap: onTap, cs: cs),
+                ShellNavItem(icon: Icons.receipt_long_rounded,  label: l10n.navBills,  index: 1, current: currentIndex, onTap: onTap, cs: cs),
+                _VoiceFAB(label: l10n.speakNav),
+                ShellNavItem(icon: Icons.inventory_2_rounded,   label: l10n.items,     index: 3, current: currentIndex, onTap: onTap, cs: cs),
+                ShellNavItem(icon: Icons.people_alt_rounded,    label: l10n.customers, index: 4, current: currentIndex, onTap: onTap, cs: cs),
               ],
             ),
           ),
@@ -133,13 +117,20 @@ class ShellNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isActive = current == index;
-    final activeColor = cs.primary;
-    final inactiveColor = cs.onSurface.withValues(alpha: 0.45);
+    final activeColor = context.colors.brand;
+    final inactiveColor = context.colors.textSecondary;
 
     return Expanded(
-      child: InkWell(
+      child: Semantics(
+        button: true,
+        selected: isActive,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
         onTap: () => onTap(index),
-        child: Column(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, color: isActive ? activeColor : inactiveColor, size: 24),
@@ -148,21 +139,23 @@ class ShellNavItem extends StatelessWidget {
             // large system font a word like "Customers" ran past its slot.
             // Cap the scaling and shrink-to-fit rather than overflow.
             MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.2,
+              maxScaleFactor: 1.3,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   label,
                   maxLines: 1,
                   style: TextStyle(
-                    fontSize: 10,
+                    fontSize: 12,
                     color: isActive ? activeColor : inactiveColor,
-                    fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
             ),
           ],
+        ),
+        ),
         ),
       ),
     );
@@ -172,7 +165,8 @@ class ShellNavItem extends StatelessWidget {
 // ─────────────────────────── Voice FAB ───────────────────────────
 
 class _VoiceFAB extends ConsumerStatefulWidget {
-  const _VoiceFAB();
+  final String label;
+  const _VoiceFAB({required this.label});
 
   @override
   ConsumerState<_VoiceFAB> createState() => _VoiceFABState();
@@ -196,7 +190,7 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
   late final Listenable _allAnims;
 
   // Button base diameter — 21% larger than the original 48 px
-  static const double _kFab = 58.0;
+  static const double _kFab = 52.0;
   // Maximum press scale factor (1.0 → 1.25 while held, per spec)
   static const double _kScaleMax = 1.25;
   // Aura rings: expand from button radius out to this maximum (~2.25× the button diameter)
@@ -238,28 +232,13 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
 
   // ─── gesture handlers ───────────────────────────────────────────
 
-  bool _isBillingEnabled() =>
-      ref.read(subscriptionProvider.notifier).isModuleEnabled('billing');
+  bool _isBillingEnabled() => isBillingEnabled(ref);
 
-  void _showUpgradeMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Upgrade your plan to unlock Billing'),
-        backgroundColor: AppColors.error,
-      ),
-    );
-  }
+  void _showUpgradeMessage() => showBillingUpgradeMessage(context);
 
-  void _onTap() {
-    if (!_isBillingEnabled()) {
-      _showUpgradeMessage();
-      return;
-    }
-    // Pushed (not go()'d) so New Bill gets a real back-stack entry — Android
-    // Back / swipe-back then correctly returns to whichever screen the mic
-    // was tapped from, instead of the app having nothing left to pop to.
-    context.push('/billing');
-  }
+  /// A normal tap starts voice billing (approved; no hidden long-press
+  /// needed). Long-press push-to-talk below still works as before.
+  void _onTap() => openVoiceBilling(context, ref);
 
   void _onLongPressStart(LongPressStartDetails _) async {
     if (!_isBillingEnabled()) {
@@ -426,7 +405,12 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
     const ringColor = AppColors.primaryLight;
 
     return Expanded(
-      child: GestureDetector(
+      child: Semantics(
+        button: true,
+        label: widget.label,
+        excludeSemantics: true,
+        child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: _onTap,
         onLongPressStart: _onLongPressStart,
         onLongPressEnd: _onLongPressEnd,
@@ -488,9 +472,26 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
                 );
               },
             ),
+            const SizedBox(height: 2),
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: context.colors.brand,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
+        ),
     );
   }
 }

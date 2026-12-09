@@ -465,7 +465,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                     // Subscription
                     _SettingsCard(children: [
-                      const _SectionHeader('Subscription'),
+                      _SectionHeader(l10n.profileSectionSubscription),
                       Builder(builder: (context) {
                         final status = ref.watch(subscriptionProvider);
                         // We tried, there's a token, and still nothing cached
@@ -501,7 +501,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                     // App
                     _SettingsCard(children: [
-                      _SectionHeader('App'),
+                      _SectionHeader(l10n.profileSectionApp),
                       _SettingsTile(
                         icon: Icons.receipt_long_rounded,
                         title: l10n.bills,
@@ -509,7 +509,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       _SettingsTile(
                         icon: Icons.print_rounded,
-                        title: 'Printer Management',
+                        title: l10n.printerManagement,
                         onTap: () => context.push('/profile/printer'),
                       ),
                     ]),
@@ -614,6 +614,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     // Account Actions
                     _SettingsCard(children: [
                       _SectionHeader(l10n.accountActions),
+                      _SettingsTile(
+                        icon: Icons.help_outline_rounded,
+                        title: l10n.helpSupport,
+                        onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(l10n.helpComingSoonShort)),
+                        ),
+                      ),
                       _SettingsTile(
                         icon: Icons.logout_rounded,
                         title: l10n.logout,

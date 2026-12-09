@@ -2215,4 +2215,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeQuickAiHint => 'Ask Vaani';
+
+  @override
+  String upgradeToUnlock(String module) {
+    return 'Upgrade your plan to unlock $module';
+  }
+
+  @override
+  String get profileSectionSubscription => 'Subscription';
+
+  @override
+  String get profileSectionApp => 'App';
+
+  @override
+  String get printerManagement => 'Printer Management';
+
+  @override
+  String get helpComingSoonShort => 'Help & Support is coming soon.';
 }

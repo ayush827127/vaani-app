@@ -4135,6 +4135,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ask Vaani'**
   String get homeQuickAiHint;
+
+  /// No description provided for @upgradeToUnlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade your plan to unlock {module}'**
+  String upgradeToUnlock(String module);
+
+  /// No description provided for @profileSectionSubscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription'**
+  String get profileSectionSubscription;
+
+  /// No description provided for @profileSectionApp.
+  ///
+  /// In en, this message translates to:
+  /// **'App'**
+  String get profileSectionApp;
+
+  /// No description provided for @printerManagement.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer Management'**
+  String get printerManagement;
+
+  /// No description provided for @helpComingSoonShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & Support is coming soon.'**
+  String get helpComingSoonShort;
 }
 
 class _AppLocalizationsDelegate

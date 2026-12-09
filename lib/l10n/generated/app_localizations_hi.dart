@@ -2212,4 +2212,21 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get homeQuickAiHint => 'वाणी से पूछें';
+
+  @override
+  String upgradeToUnlock(String module) {
+    return '$module खोलने के लिए अपना प्लान अपग्रेड करें';
+  }
+
+  @override
+  String get profileSectionSubscription => 'सदस्यता';
+
+  @override
+  String get profileSectionApp => 'ऐप';
+
+  @override
+  String get printerManagement => 'प्रिंटर प्रबंधन';
+
+  @override
+  String get helpComingSoonShort => 'सहायता और सपोर्ट जल्द आ रहा है।';
 }

@@ -702,7 +702,6 @@
   "selectBusinessTitle": "व्यवसाय चुनें",
   "selectBusinessSubtitle": "आप एक से अधिक व्यवसायों से जुड़े हैं। जारी रखने के लिए एक चुनें।",
 
-  // ── UI/UX redesign (design system + Home/navigation) ──
   "errGeneric": "कुछ गड़बड़ हो गई। कृपया फिर से कोशिश करें।",
   "errNetwork": "इंटरनेट नहीं है। आपका काम इस फ़ोन में सुरक्षित है।",
   "errTimeout": "सर्वर को ज़्यादा समय लग रहा है। कृपया फिर से कोशिश करें।",
@@ -723,5 +722,10 @@
   "navBills": "बिल",
   "homeQuickAddItemHint": "सामान या सेवा जोड़ें",
   "homeQuickReportsHint": "बिक्री और मुनाफ़ा",
-  "homeQuickAiHint": "वाणी से पूछें"
+  "homeQuickAiHint": "वाणी से पूछें",
+  "upgradeToUnlock": "{module} खोलने के लिए अपना प्लान अपग्रेड करें",
+  "profileSectionSubscription": "सदस्यता",
+  "profileSectionApp": "ऐप",
+  "printerManagement": "प्रिंटर प्रबंधन",
+  "helpComingSoonShort": "सहायता और सपोर्ट जल्द आ रहा है।"
 }

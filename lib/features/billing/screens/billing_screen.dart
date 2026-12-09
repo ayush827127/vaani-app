@@ -22,10 +22,8 @@ import '../../customers/repositories/customer_repository.dart';
 import '../../customers/screens/customer_list_screen.dart' show cleanContactPhoneNumber;
 import '../../subscription/providers/subscription_provider.dart';
 import '../providers/billing_providers.dart';
-import '../../../shared/widgets/hamburger_icon.dart';
 import '../../../shared/widgets/item_avatar.dart';
 import '../../../shared/widgets/barcode_scanner_screen.dart';
-import '../../../shared/widgets/shell_scaffold_key.dart';
 import '../../../core/utils/permission_service.dart';
 import '../../../core/utils/phone_validator.dart';
 import '../../../core/services/voice_recognition_service.dart';
@@ -1048,8 +1046,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       child: Row(
         children: [
           IconButton(
-            icon: const HamburgerIcon(),
-            onPressed: () => shellScaffoldKey.currentState?.openDrawer(),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: const Icon(Icons.arrow_back_rounded),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
           ),
           Expanded(
             child: Text(

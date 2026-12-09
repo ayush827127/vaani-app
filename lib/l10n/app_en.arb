@@ -751,7 +751,6 @@
   "selectBusinessTitle": "Select a Business",
   "selectBusinessSubtitle": "You belong to more than one business. Pick one to continue.",
 
-  // ── UI/UX redesign (design system + Home/navigation) ──
   "errGeneric": "Something went wrong. Please try again.",
   "errNetwork": "No internet connection. Your work is saved on this phone.",
   "errTimeout": "The server is taking too long. Please try again.",
@@ -772,5 +771,15 @@
   "navBills": "Bills",
   "homeQuickAddItemHint": "Add a product or service",
   "homeQuickReportsHint": "Sales and profit",
-  "homeQuickAiHint": "Ask Vaani"
+  "homeQuickAiHint": "Ask Vaani",
+  "upgradeToUnlock": "Upgrade your plan to unlock {module}",
+  "profileSectionSubscription": "Subscription",
+  "profileSectionApp": "App",
+  "printerManagement": "Printer Management",
+  "helpComingSoonShort": "Help & Support is coming soon.",
+  "@upgradeToUnlock": {
+    "placeholders": {
+      "module": { "type": "String" }
+    }
+  }
 }
