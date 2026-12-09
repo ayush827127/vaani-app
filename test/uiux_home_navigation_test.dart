@@ -196,6 +196,7 @@ void main() {
       for (final entry in {'Reports': '/reports', 'AI Manager': '/ai-manager', 'Add Item': '/inventory/add'}.entries) {
         await pumpHome(tester);
         await reveal(tester, find.text(entry.key));
+        await tester.pumpAndSettle();
         await tester.tap(find.text(entry.key), warnIfMissed: false);
         await tester.pumpAndSettle();
         // Module gating is fail-open when no subscription status is cached.

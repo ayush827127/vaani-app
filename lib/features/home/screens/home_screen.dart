@@ -367,7 +367,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
         ],
       ),
       // The banner artwork (tagline + bill illustration) lives on the right
-      // side of assets/icon/banner.jpeg — left untouched here. The scrim and
+      // side of assets/icon/banner.jpeg (baked-in tagline text removed; the
+      // localized tagline is rendered in code instead). The scrim and
       // all coded content are confined to the left ~55% so nothing coded
       // ever sits on top of that artwork.
       child: ClipRRect(
@@ -409,6 +410,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      Text(l10n.homeHeroTagline,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                              fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 8),
                       // Today's Sales leads, largest and boldest — the one
                       // figure a shopkeeper glances at first.
                       Text(l10n.todaysSales,

@@ -2232,4 +2232,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get helpComingSoonShort => 'Help & Support is coming soon.';
+
+  @override
+  String get homeHeroTagline => 'Every small business, a big flight';
 }

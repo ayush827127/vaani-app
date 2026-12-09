@@ -4165,6 +4165,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Help & Support is coming soon.'**
   String get helpComingSoonShort;
+
+  /// No description provided for @homeHeroTagline.
+  ///
+  /// In en, this message translates to:
+  /// **'Every small business, a big flight'**
+  String get homeHeroTagline;
 }
 
 class _AppLocalizationsDelegate

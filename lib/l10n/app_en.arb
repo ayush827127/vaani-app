@@ -781,5 +781,6 @@
     "placeholders": {
       "module": { "type": "String" }
     }
-  }
+  },
+  "homeHeroTagline": "Every small business, a big flight"
 }

@@ -2229,4 +2229,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get helpComingSoonShort => 'सहायता और सपोर्ट जल्द आ रहा है।';
+
+  @override
+  String get homeHeroTagline => 'हर छोटे बिज़नेस की बड़ी उड़ान';
 }
