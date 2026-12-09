@@ -17,6 +17,7 @@ import '../models/usage_stat.dart';
 import '../models/subscription_status.dart';
 import '../providers/subscription_provider.dart';
 import '../repositories/subscription_repository.dart';
+import '../../../l10n/l10n_extensions.dart';
 import '../services/upi_payment_service.dart';
 
 const _moduleLabels = {
@@ -116,8 +117,11 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _loadError = friendlyNetworkError(e);
-        _loadErrorDetail = technicalDetailForUi(e);
+        // UX-038: a not-linked account is a normal state, not a technical
+        // fault — show a plain sentence and never the exception class name.
+        final notLinked = e is NotLinkedToBackendException;
+        _loadError = notLinked ? context.l10n.errNotLinked : friendlyNetworkError(e);
+        _loadErrorDetail = notLinked ? null : technicalDetailForUi(e);
         _loading = false;
       });
     }
@@ -793,7 +797,7 @@ class _ErrorState extends StatelessWidget {
                   style: TextStyle(color: c.textHint, fontSize: 10.5)),
             ],
             const SizedBox(height: 16),
-            ElevatedButton(onPressed: onRetry, child: const Text('Retry')),
+            ElevatedButton(onPressed: onRetry, child: Text(context.l10n.retry)),
           ],
         ),
       ),

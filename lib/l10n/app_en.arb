@@ -749,5 +749,28 @@
   "createBusinessInstead": "Create a new business instead",
   "joinedSyncPending": "Joined — couldn't reach the server to pull shop data yet, will retry automatically.",
   "selectBusinessTitle": "Select a Business",
-  "selectBusinessSubtitle": "You belong to more than one business. Pick one to continue."
+  "selectBusinessSubtitle": "You belong to more than one business. Pick one to continue.",
+
+  // ── UI/UX redesign (design system + Home/navigation) ──
+  "errGeneric": "Something went wrong. Please try again.",
+  "errNetwork": "No internet connection. Your work is saved on this phone.",
+  "errTimeout": "The server is taking too long. Please try again.",
+  "errNotLinked": "This phone isn't connected to your cloud account yet. Log out and log in again to connect.",
+  "errServer": "The server couldn't complete this. Please try again in a moment.",
+  "emptyStateAction": "Get started",
+  "statusPaid": "Paid",
+  "statusDue": "Due",
+  "statusCancelled": "Cancelled",
+  "statusPartReturned": "Part returned",
+  "speakNav": "Speak",
+  "speakBillAction": "Speak Bill",
+  "helpSupport": "Help & Support",
+  "openProfileTooltip": "Open profile and settings",
+  "notificationsTooltip": "Notifications",
+  "homeRecentBillsTitle": "Recent bills",
+  "homeNoRecentBills": "No bills yet. Tap New Bill to make your first one.",
+  "navBills": "Bills",
+  "homeQuickAddItemHint": "Add a product or service",
+  "homeQuickReportsHint": "Sales and profit",
+  "homeQuickAiHint": "Ask Vaani"
 }

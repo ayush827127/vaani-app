@@ -98,13 +98,13 @@ class AppTheme {
             borderSide: const BorderSide(color: AppColors.error),
           ),
           labelStyle: const TextStyle(color: AppColors.onSurfaceVariantDark),
-          hintStyle: const TextStyle(color: Color(0xFF6B6A8F)),
+          hintStyle: const TextStyle(color: Color(0xFFA5A3C9)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         ),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           backgroundColor: AppColors.surfaceVariantDark,
           selectedItemColor: AppColors.primaryLight,
-          unselectedItemColor: Color(0xFF6B6A8F),
+          unselectedItemColor: Color(0xFFA5A3C9),
           type: BottomNavigationBarType.fixed,
           elevation: 8,
         ),
@@ -157,7 +157,7 @@ class AppTheme {
           titleMedium: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.onSurfaceVariantDark),
           bodyLarge: TextStyle(fontFamily: 'Inter', fontSize: 16, color: Colors.white),
           bodyMedium: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.onSurfaceVariantDark),
-          bodySmall: TextStyle(fontFamily: 'Inter', fontSize: 12, color: Color(0xFF6B6A8F)),
+          bodySmall: TextStyle(fontFamily: 'Inter', fontSize: 12, color: Color(0xFFA5A3C9)),
           labelLarge: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white),
         ),
       );
@@ -169,7 +169,7 @@ class AppTheme {
         useMaterial3: true,
         brightness: Brightness.light,
         colorScheme: const ColorScheme.light(
-          primary: AppColors.primaryLightTheme,
+          primary: AppColors.brandLight,
           onPrimary: Colors.white,
           primaryContainer: Color(0xFFEDE4FF),
           onPrimaryContainer: AppColors.primaryDarkLightTheme,
@@ -180,7 +180,7 @@ class AppTheme {
           surfaceContainerLowest: AppColors.scaffoldLight,
           surfaceContainer: Color(0xFFF6F7FB),
           surfaceContainerHighest: Color(0xFFEDE4FF),
-          outline: AppColors.textHintLight,
+          outline: Color(0xFF8B91A1),
           outlineVariant: AppColors.cardBorderLight,
           error: AppColors.dangerLightTheme,
           onError: Colors.white,
@@ -220,7 +220,7 @@ class AppTheme {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primaryLightTheme,
+            backgroundColor: AppColors.brandLight,
             foregroundColor: Colors.white,
             disabledBackgroundColor: AppColors.textDisabledLight,
             disabledForegroundColor: Colors.white,
@@ -240,7 +240,7 @@ class AppTheme {
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.textPrimaryLight,
             minimumSize: const Size(double.infinity, 52),
-            side: const BorderSide(color: AppColors.borderLight),
+            side: const BorderSide(color: Color(0xFF8B91A1)),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -259,28 +259,28 @@ class AppTheme {
           fillColor: Colors.white,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: AppColors.borderLight),
+            borderSide: const BorderSide(color: Color(0xFF8B91A1)),
           ),
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: AppColors.borderLight),
+            borderSide: const BorderSide(color: Color(0xFF8B91A1)),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: AppColors.primaryLightTheme, width: 2),
+            borderSide: const BorderSide(color: AppColors.brandLight, width: 2),
           ),
           errorBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(14),
             borderSide: const BorderSide(color: AppColors.dangerLightTheme),
           ),
-          labelStyle: const TextStyle(color: AppColors.textSecondaryLight),
-          hintStyle: const TextStyle(color: AppColors.textHintLight),
+          labelStyle: const TextStyle(color: Color(0xFF4B5563)),
+          hintStyle: const TextStyle(color: Color(0xFF6B7280)),
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         ),
         bottomNavigationBarTheme: const BottomNavigationBarThemeData(
           backgroundColor: Colors.white,
           selectedItemColor: AppColors.primaryLightTheme,
-          unselectedItemColor: AppColors.textHintLight,
+          unselectedItemColor: Color(0xFF6B7280),
           type: BottomNavigationBarType.fixed,
           elevation: 0,
         ),
@@ -304,7 +304,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           titleTextStyle: const TextStyle(
               color: AppColors.textPrimaryLight, fontSize: 18, fontWeight: FontWeight.bold, fontFamily: 'Poppins'),
-          contentTextStyle: const TextStyle(color: AppColors.textSecondaryLight, fontSize: 14),
+          contentTextStyle: const TextStyle(color: Color(0xFF4B5563), fontSize: 14),
         ),
         bottomSheetTheme: const BottomSheetThemeData(
           backgroundColor: Colors.white,
@@ -337,10 +337,10 @@ class AppTheme {
           headlineLarge: TextStyle(fontFamily: 'Poppins', fontSize: 20, fontWeight: FontWeight.w600, color: AppColors.textPrimaryLight),
           headlineMedium: TextStyle(fontFamily: 'Poppins', fontSize: 18, fontWeight: FontWeight.w500, color: AppColors.textPrimaryLight),
           titleLarge: TextStyle(fontFamily: 'Inter', fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimaryLight),
-          titleMedium: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondaryLight),
+          titleMedium: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF4B5563)),
           bodyLarge: TextStyle(fontFamily: 'Inter', fontSize: 16, color: AppColors.textPrimaryLight),
-          bodyMedium: TextStyle(fontFamily: 'Inter', fontSize: 14, color: AppColors.textSecondaryLight),
-          bodySmall: TextStyle(fontFamily: 'Inter', fontSize: 12, color: AppColors.textHintLight),
+          bodyMedium: TextStyle(fontFamily: 'Inter', fontSize: 14, color: Color(0xFF4B5563)),
+          bodySmall: TextStyle(fontFamily: 'Inter', fontSize: 12, color: Color(0xFF6B7280)),
           labelLarge: TextStyle(fontFamily: 'Inter', fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimaryLight),
         ),
       );

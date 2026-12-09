@@ -4009,6 +4009,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You belong to more than one business. Pick one to continue.'**
   String get selectBusinessSubtitle;
+
+  /// No description provided for @errGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Please try again.'**
+  String get errGeneric;
+
+  /// No description provided for @errNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'No internet connection. Your work is saved on this phone.'**
+  String get errNetwork;
+
+  /// No description provided for @errTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is taking too long. Please try again.'**
+  String get errTimeout;
+
+  /// No description provided for @errNotLinked.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone isn\'t connected to your cloud account yet. Log out and log in again to connect.'**
+  String get errNotLinked;
+
+  /// No description provided for @errServer.
+  ///
+  /// In en, this message translates to:
+  /// **'The server couldn\'t complete this. Please try again in a moment.'**
+  String get errServer;
+
+  /// No description provided for @emptyStateAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get emptyStateAction;
+
+  /// No description provided for @statusPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Paid'**
+  String get statusPaid;
+
+  /// No description provided for @statusDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Due'**
+  String get statusDue;
+
+  /// No description provided for @statusCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get statusCancelled;
+
+  /// No description provided for @statusPartReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'Part returned'**
+  String get statusPartReturned;
+
+  /// No description provided for @speakNav.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak'**
+  String get speakNav;
+
+  /// No description provided for @speakBillAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak Bill'**
+  String get speakBillAction;
+
+  /// No description provided for @helpSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & Support'**
+  String get helpSupport;
+
+  /// No description provided for @openProfileTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Open profile and settings'**
+  String get openProfileTooltip;
+
+  /// No description provided for @notificationsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationsTooltip;
+
+  /// No description provided for @homeRecentBillsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent bills'**
+  String get homeRecentBillsTitle;
+
+  /// No description provided for @homeNoRecentBills.
+  ///
+  /// In en, this message translates to:
+  /// **'No bills yet. Tap New Bill to make your first one.'**
+  String get homeNoRecentBills;
+
+  /// No description provided for @navBills.
+  ///
+  /// In en, this message translates to:
+  /// **'Bills'**
+  String get navBills;
+
+  /// No description provided for @homeQuickAddItemHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a product or service'**
+  String get homeQuickAddItemHint;
+
+  /// No description provided for @homeQuickReportsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales and profit'**
+  String get homeQuickReportsHint;
+
+  /// No description provided for @homeQuickAiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask Vaani'**
+  String get homeQuickAiHint;
 }
 
 class _AppLocalizationsDelegate

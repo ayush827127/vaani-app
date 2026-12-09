@@ -700,5 +700,28 @@
   "createBusinessInstead": "इसके बजाय नया व्यवसाय बनाएं",
   "joinedSyncPending": "शामिल हो गए — दुकान डेटा प्राप्त करने के लिए सर्वर तक नहीं पहुंच सके, यह अपने आप फिर से प्रयास करेगा।",
   "selectBusinessTitle": "व्यवसाय चुनें",
-  "selectBusinessSubtitle": "आप एक से अधिक व्यवसायों से जुड़े हैं। जारी रखने के लिए एक चुनें।"
+  "selectBusinessSubtitle": "आप एक से अधिक व्यवसायों से जुड़े हैं। जारी रखने के लिए एक चुनें।",
+
+  // ── UI/UX redesign (design system + Home/navigation) ──
+  "errGeneric": "कुछ गड़बड़ हो गई। कृपया फिर से कोशिश करें।",
+  "errNetwork": "इंटरनेट नहीं है। आपका काम इस फ़ोन में सुरक्षित है।",
+  "errTimeout": "सर्वर को ज़्यादा समय लग रहा है। कृपया फिर से कोशिश करें।",
+  "errNotLinked": "यह फ़ोन अभी आपके क्लाउड खाते से जुड़ा नहीं है। जुड़ने के लिए लॉग आउट करके फिर लॉग इन करें।",
+  "errServer": "सर्वर यह काम पूरा नहीं कर सका। कृपया थोड़ी देर बाद फिर कोशिश करें।",
+  "emptyStateAction": "शुरू करें",
+  "statusPaid": "भुगतान हो गया",
+  "statusDue": "बाकी",
+  "statusCancelled": "रद्द",
+  "statusPartReturned": "आंशिक वापसी",
+  "speakNav": "बोलें",
+  "speakBillAction": "बोलकर बिल",
+  "helpSupport": "सहायता और सपोर्ट",
+  "openProfileTooltip": "प्रोफ़ाइल और सेटिंग्स खोलें",
+  "notificationsTooltip": "सूचनाएं",
+  "homeRecentBillsTitle": "हाल के बिल",
+  "homeNoRecentBills": "अभी कोई बिल नहीं। पहला बिल बनाने के लिए नया बिल दबाएं।",
+  "navBills": "बिल",
+  "homeQuickAddItemHint": "सामान या सेवा जोड़ें",
+  "homeQuickReportsHint": "बिक्री और मुनाफ़ा",
+  "homeQuickAiHint": "वाणी से पूछें"
 }

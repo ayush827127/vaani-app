@@ -7,8 +7,8 @@ class AppColors {
   static const Color primaryDark = Color(0xFF4C1D95);
 
   // Dark surfaces
-  static const Color surfaceDark = Color(0xFF1E1B4B);
-  static const Color surfaceVariantDark = Color(0xFF2D2B5E);
+  static const Color surfaceDark = Color(0xFF1B1840);
+  static const Color surfaceVariantDark = Color(0xFF26235A);
   static const Color onSurfaceDark = Color(0xFFFFFFFF);
   static const Color onSurfaceVariantDark = Color(0xFFC4B5FD);
 
@@ -59,6 +59,8 @@ class AppColors {
 
   static const Color primaryLightTheme = Color(0xFF7C3AED);
   static const Color primaryDarkLightTheme = Color(0xFF6D28D9);
+  /// Approved brand colour for the light theme (7.1:1 on white).
+  static const Color brandLight = Color(0xFF6D28D9);
 
   static const Color successLightTheme = Color(0xFF22C55E);
   static const Color warningLightTheme = Color(0xFFF59E0B);
@@ -80,10 +82,16 @@ class AppColors {
 
 /// Semantic, theme-aware tokens for surfaces/text/status that screens read via
 /// `context.colors` instead of hardcoding dark-only [AppColors] constants.
-/// Dark values are identical to the literals the app already used, so the
-/// existing Dark Theme renders pixel-for-pixel the same as before.
+///
+/// UI/UX redesign (approved palette): the values below are the approved
+/// design-system tokens. Contrast ratios are verified by
+/// `test/design_system_tokens_test.dart` (WCAG AA: 4.5:1 text, 3:1 UI).
+/// Dark note: filled primary buttons keep the existing deep purple with white
+/// text (already AA); [brand] is the lighter accent used for links, active
+/// navigation and outlines on dark surfaces.
 class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color surface;
+  final Color surfaceAlt;
   final Color surfaceBorder;
   final Color inputBorder;
   final Color textPrimary;
@@ -91,14 +99,25 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
   final Color textHint;
   final Color textDisabled;
   final Color divider;
+  final Color brand;
   final Color success;
   final Color warning;
   final Color danger;
   final Color info;
+  final Color successTint;
+  final Color warningTint;
+  final Color dangerTint;
+  final Color infoTint;
+  // Text colour to use ON the matching *Tint fill (chips, banners).
+  final Color onSuccessTint;
+  final Color onWarningTint;
+  final Color onDangerTint;
+  final Color onInfoTint;
   final LinearGradient heroGradient;
 
   const AppSemanticColors({
     required this.surface,
+    required this.surfaceAlt,
     required this.surfaceBorder,
     required this.inputBorder,
     required this.textPrimary,
@@ -106,48 +125,78 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     required this.textHint,
     required this.textDisabled,
     required this.divider,
+    required this.brand,
     required this.success,
     required this.warning,
     required this.danger,
     required this.info,
+    required this.successTint,
+    required this.warningTint,
+    required this.dangerTint,
+    required this.infoTint,
+    required this.onSuccessTint,
+    required this.onWarningTint,
+    required this.onDangerTint,
+    required this.onInfoTint,
     required this.heroGradient,
   });
 
   static const dark = AppSemanticColors(
-    surface: AppColors.surfaceVariantDark,
+    surface: Color(0xFF26235A),
+    surfaceAlt: Color(0xFF2F2C6B),
     surfaceBorder: Color(0xFF3D3B6E),
-    inputBorder: Color(0xFF3D3B6E),
-    textPrimary: Colors.white,
-    textSecondary: Colors.white70,
-    textHint: Colors.white54,
-    textDisabled: Colors.white38,
+    inputBorder: Color(0xFF8886B8),
+    textPrimary: Color(0xFFF5F3FF),
+    textSecondary: Color(0xFFC4B5FD),
+    textHint: Color(0xFFA5A3C9),
+    textDisabled: Color(0xFF6B6A8F),
     divider: Color(0xFF3D3B6E),
-    success: AppColors.success,
-    warning: AppColors.warning,
-    danger: AppColors.error,
-    info: AppColors.info,
+    brand: Color(0xFFA78BFA),
+    success: Color(0xFF4ADE80),
+    warning: Color(0xFFFBBF24),
+    danger: Color(0xFFF87171),
+    info: Color(0xFF93C5FD),
+    successTint: Color(0xFF14532D),
+    warningTint: Color(0xFF78350F),
+    dangerTint: Color(0xFF7F1D1D),
+    infoTint: Color(0xFF1E3A8A),
+    onSuccessTint: Color(0xFF86EFAC),
+    onWarningTint: Color(0xFFFDE68A),
+    onDangerTint: Color(0xFFFCA5A5),
+    onInfoTint: Color(0xFFBFDBFE),
     heroGradient: AppColors.heroGradientDark,
   );
 
   static const light = AppSemanticColors(
     surface: Colors.white,
+    surfaceAlt: Color(0xFFF3F0FF),
     surfaceBorder: AppColors.cardBorderLight,
-    inputBorder: AppColors.borderLight,
+    inputBorder: Color(0xFF8B91A1),
     textPrimary: AppColors.textPrimaryLight,
-    textSecondary: AppColors.textSecondaryLight,
-    textHint: AppColors.textHintLight,
-    textDisabled: AppColors.textDisabledLight,
+    textSecondary: Color(0xFF4B5563),
+    textHint: Color(0xFF6B7280),
+    textDisabled: Color(0xFF9CA3AF),
     divider: AppColors.borderLight,
-    success: AppColors.successLightTheme,
-    warning: AppColors.warningLightTheme,
-    danger: AppColors.dangerLightTheme,
-    info: AppColors.infoLightTheme,
+    brand: Color(0xFF6D28D9),
+    success: Color(0xFF15803D),
+    warning: Color(0xFFB45309),
+    danger: Color(0xFFB91C1C),
+    info: Color(0xFF1D4ED8),
+    successTint: Color(0xFFDCFCE7),
+    warningTint: Color(0xFFFEF3C7),
+    dangerTint: Color(0xFFFEE2E2),
+    infoTint: Color(0xFFDBEAFE),
+    onSuccessTint: Color(0xFF15803D),
+    onWarningTint: Color(0xFFB45309),
+    onDangerTint: Color(0xFFB91C1C),
+    onInfoTint: Color(0xFF1D4ED8),
     heroGradient: AppColors.heroGradientLight,
   );
 
   @override
   AppSemanticColors copyWith({
     Color? surface,
+    Color? surfaceAlt,
     Color? surfaceBorder,
     Color? inputBorder,
     Color? textPrimary,
@@ -155,14 +204,24 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     Color? textHint,
     Color? textDisabled,
     Color? divider,
+    Color? brand,
     Color? success,
     Color? warning,
     Color? danger,
     Color? info,
+    Color? successTint,
+    Color? warningTint,
+    Color? dangerTint,
+    Color? infoTint,
+    Color? onSuccessTint,
+    Color? onWarningTint,
+    Color? onDangerTint,
+    Color? onInfoTint,
     LinearGradient? heroGradient,
   }) {
     return AppSemanticColors(
       surface: surface ?? this.surface,
+      surfaceAlt: surfaceAlt ?? this.surfaceAlt,
       surfaceBorder: surfaceBorder ?? this.surfaceBorder,
       inputBorder: inputBorder ?? this.inputBorder,
       textPrimary: textPrimary ?? this.textPrimary,
@@ -170,10 +229,19 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       textHint: textHint ?? this.textHint,
       textDisabled: textDisabled ?? this.textDisabled,
       divider: divider ?? this.divider,
+      brand: brand ?? this.brand,
       success: success ?? this.success,
       warning: warning ?? this.warning,
       danger: danger ?? this.danger,
       info: info ?? this.info,
+      successTint: successTint ?? this.successTint,
+      warningTint: warningTint ?? this.warningTint,
+      dangerTint: dangerTint ?? this.dangerTint,
+      infoTint: infoTint ?? this.infoTint,
+      onSuccessTint: onSuccessTint ?? this.onSuccessTint,
+      onWarningTint: onWarningTint ?? this.onWarningTint,
+      onDangerTint: onDangerTint ?? this.onDangerTint,
+      onInfoTint: onInfoTint ?? this.onInfoTint,
       heroGradient: heroGradient ?? this.heroGradient,
     );
   }

@@ -2148,4 +2148,71 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get selectBusinessSubtitle =>
       'You belong to more than one business. Pick one to continue.';
+
+  @override
+  String get errGeneric => 'Something went wrong. Please try again.';
+
+  @override
+  String get errNetwork =>
+      'No internet connection. Your work is saved on this phone.';
+
+  @override
+  String get errTimeout => 'The server is taking too long. Please try again.';
+
+  @override
+  String get errNotLinked =>
+      'This phone isn\'t connected to your cloud account yet. Log out and log in again to connect.';
+
+  @override
+  String get errServer =>
+      'The server couldn\'t complete this. Please try again in a moment.';
+
+  @override
+  String get emptyStateAction => 'Get started';
+
+  @override
+  String get statusPaid => 'Paid';
+
+  @override
+  String get statusDue => 'Due';
+
+  @override
+  String get statusCancelled => 'Cancelled';
+
+  @override
+  String get statusPartReturned => 'Part returned';
+
+  @override
+  String get speakNav => 'Speak';
+
+  @override
+  String get speakBillAction => 'Speak Bill';
+
+  @override
+  String get helpSupport => 'Help & Support';
+
+  @override
+  String get openProfileTooltip => 'Open profile and settings';
+
+  @override
+  String get notificationsTooltip => 'Notifications';
+
+  @override
+  String get homeRecentBillsTitle => 'Recent bills';
+
+  @override
+  String get homeNoRecentBills =>
+      'No bills yet. Tap New Bill to make your first one.';
+
+  @override
+  String get navBills => 'Bills';
+
+  @override
+  String get homeQuickAddItemHint => 'Add a product or service';
+
+  @override
+  String get homeQuickReportsHint => 'Sales and profit';
+
+  @override
+  String get homeQuickAiHint => 'Ask Vaani';
 }

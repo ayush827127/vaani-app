@@ -8,13 +8,13 @@ final themeModeProvider =
         (ref) => ThemeModeNotifier());
 
 class ThemeModeNotifier extends StateNotifier<ThemeMode> {
-  ThemeModeNotifier() : super(ThemeMode.dark) {
+  ThemeModeNotifier() : super(ThemeMode.light) {
     _load();
   }
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final s = prefs.getString(AppConstants.keyThemeMode) ?? 'dark';
+    final s = prefs.getString(AppConstants.keyThemeMode) ?? 'light';
     state = _fromString(s);
   }
 
@@ -30,8 +30,12 @@ class ThemeModeNotifier extends StateNotifier<ThemeMode> {
         return ThemeMode.light;
       case 'system':
         return ThemeMode.system;
-      default:
+      case 'dark':
         return ThemeMode.dark;
+      default:
+        // Light is the approved default (UI/UX redesign); an unset or unknown
+        // stored value falls back to it.
+        return ThemeMode.light;
     }
   }
 

@@ -2145,4 +2145,71 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get selectBusinessSubtitle =>
       'आप एक से अधिक व्यवसायों से जुड़े हैं। जारी रखने के लिए एक चुनें।';
+
+  @override
+  String get errGeneric => 'कुछ गड़बड़ हो गई। कृपया फिर से कोशिश करें।';
+
+  @override
+  String get errNetwork => 'इंटरनेट नहीं है। आपका काम इस फ़ोन में सुरक्षित है।';
+
+  @override
+  String get errTimeout =>
+      'सर्वर को ज़्यादा समय लग रहा है। कृपया फिर से कोशिश करें।';
+
+  @override
+  String get errNotLinked =>
+      'यह फ़ोन अभी आपके क्लाउड खाते से जुड़ा नहीं है। जुड़ने के लिए लॉग आउट करके फिर लॉग इन करें।';
+
+  @override
+  String get errServer =>
+      'सर्वर यह काम पूरा नहीं कर सका। कृपया थोड़ी देर बाद फिर कोशिश करें।';
+
+  @override
+  String get emptyStateAction => 'शुरू करें';
+
+  @override
+  String get statusPaid => 'भुगतान हो गया';
+
+  @override
+  String get statusDue => 'बाकी';
+
+  @override
+  String get statusCancelled => 'रद्द';
+
+  @override
+  String get statusPartReturned => 'आंशिक वापसी';
+
+  @override
+  String get speakNav => 'बोलें';
+
+  @override
+  String get speakBillAction => 'बोलकर बिल';
+
+  @override
+  String get helpSupport => 'सहायता और सपोर्ट';
+
+  @override
+  String get openProfileTooltip => 'प्रोफ़ाइल और सेटिंग्स खोलें';
+
+  @override
+  String get notificationsTooltip => 'सूचनाएं';
+
+  @override
+  String get homeRecentBillsTitle => 'हाल के बिल';
+
+  @override
+  String get homeNoRecentBills =>
+      'अभी कोई बिल नहीं। पहला बिल बनाने के लिए नया बिल दबाएं।';
+
+  @override
+  String get navBills => 'बिल';
+
+  @override
+  String get homeQuickAddItemHint => 'सामान या सेवा जोड़ें';
+
+  @override
+  String get homeQuickReportsHint => 'बिक्री और मुनाफ़ा';
+
+  @override
+  String get homeQuickAiHint => 'वाणी से पूछें';
 }
