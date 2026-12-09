@@ -849,49 +849,8 @@ class DataSyncRepository {
     );
   }
 
-  Invoice _invoiceFromCloudJson(Map<String, dynamic> json, int shopId) {
-    final localId = json['localId'] as int;
-    final itemsJson = (json['items'] as List?) ?? const [];
-    final items = itemsJson.map((raw) {
-      final item = raw as Map<String, dynamic>;
-      return InvoiceItem(
-        invoiceId: localId,
-        itemId: item['itemId'] as int,
-        itemName: item['itemName'] as String,
-        itemType: ItemType.fromDbValue(item['itemType'] as String?),
-        quantity: item['quantity'] as int,
-        sellingPrice: (item['sellingPrice'] as num).toDouble(),
-        gstRate: (item['gstRate'] as num?)?.toDouble() ?? 0,
-        gstAmount: (item['gstAmount'] as num?)?.toDouble() ?? 0,
-        lineTotal: (item['lineTotal'] as num).toDouble(),
-        returnedQuantity: (item['returnedQuantity'] as num?)?.toInt() ?? 0,
-      );
-    }).toList();
-
-    return Invoice(
-      id: localId,
-      invoiceNumber: json['invoiceNumber'] as String,
-      shopId: shopId,
-      customerId: json['customerId'] as int?,
-      customerName: json['customerName'] as String? ?? 'Walk-in Customer',
-      subtotal: (json['subtotal'] as num).toDouble(),
-      discountType: json['discountType'] as String? ?? 'none',
-      discountValue: (json['discountValue'] as num?)?.toDouble() ?? 0,
-      discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
-      gstAmount: (json['gstAmount'] as num?)?.toDouble() ?? 0,
-      grandTotal: (json['grandTotal'] as num).toDouble(),
-      receivedAmount: (json['receivedAmount'] as num?)?.toDouble() ?? 0,
-      pendingAmount: (json['pendingAmount'] as num?)?.toDouble() ?? 0,
-      paymentMode: json['paymentMode'] as String? ?? 'cash',
-      status: json['status'] as String? ?? 'paid',
-      notes: json['notes'] as String?,
-      isVoiceCreated: json['isVoiceCreated'] as bool? ?? false,
-      deletedAt: json['deletedAt'] != null ? DateTime.parse(json['deletedAt'] as String) : null,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: DateTime.parse(json['updatedAt'] as String),
-      items: items,
-    );
-  }
+  Invoice _invoiceFromCloudJson(Map<String, dynamic> json, int shopId) =>
+      invoiceFromCloudJson(json, shopId);
 
   PaymentTransaction _paymentFromCloudJson(Map<String, dynamic> json, int shopId) {
     return PaymentTransaction(
@@ -995,6 +954,9 @@ class DataSyncRepository {
                   'itemId': item.itemId,
                   'itemName': item.itemName,
                   'itemType': item.itemType.dbValue,
+                  // Whether this line deducted stock when it was sold. Returns and
+                  // cancellations on ANY device must follow it, never the live item flag.
+                  'inventoryTracked': item.inventoryTracked,
                   'quantity': item.quantity,
                   'sellingPrice': item.sellingPrice,
                   'gstRate': item.gstRate,
@@ -1037,4 +999,54 @@ class DataSyncRepository {
           'customerOutstandingBefore': p.customerOutstandingBefore,
         if (p.customerAdvanceBefore != null) 'customerAdvanceBefore': p.customerAdvanceBefore,
       };
+}
+
+/// Builds a local [Invoice] from a cloud pull payload (top-level so it can be tested).
+@visibleForTesting
+Invoice invoiceFromCloudJson(Map<String, dynamic> json, int shopId) {
+  final localId = json['localId'] as int;
+  final itemsJson = (json['items'] as List?) ?? const [];
+  final items = itemsJson.map((raw) {
+    final item = raw as Map<String, dynamic>;
+    return InvoiceItem(
+      invoiceId: localId,
+      itemId: item['itemId'] as int,
+      itemName: item['itemName'] as String,
+      itemType: ItemType.fromDbValue(item['itemType'] as String?),
+      // Older servers do not send the flag: a service never tracked stock,
+      // anything else is assumed to have (the historical default).
+      inventoryTracked: item['inventoryTracked'] as bool? ??
+          ItemType.fromDbValue(item['itemType'] as String?) != ItemType.service,
+      quantity: item['quantity'] as int,
+      sellingPrice: (item['sellingPrice'] as num).toDouble(),
+      gstRate: (item['gstRate'] as num?)?.toDouble() ?? 0,
+      gstAmount: (item['gstAmount'] as num?)?.toDouble() ?? 0,
+      lineTotal: (item['lineTotal'] as num).toDouble(),
+      returnedQuantity: (item['returnedQuantity'] as num?)?.toInt() ?? 0,
+    );
+  }).toList();
+
+  return Invoice(
+    id: localId,
+    invoiceNumber: json['invoiceNumber'] as String,
+    shopId: shopId,
+    customerId: json['customerId'] as int?,
+    customerName: json['customerName'] as String? ?? 'Walk-in Customer',
+    subtotal: (json['subtotal'] as num).toDouble(),
+    discountType: json['discountType'] as String? ?? 'none',
+    discountValue: (json['discountValue'] as num?)?.toDouble() ?? 0,
+    discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0,
+    gstAmount: (json['gstAmount'] as num?)?.toDouble() ?? 0,
+    grandTotal: (json['grandTotal'] as num).toDouble(),
+    receivedAmount: (json['receivedAmount'] as num?)?.toDouble() ?? 0,
+    pendingAmount: (json['pendingAmount'] as num?)?.toDouble() ?? 0,
+    paymentMode: json['paymentMode'] as String? ?? 'cash',
+    status: json['status'] as String? ?? 'paid',
+    notes: json['notes'] as String?,
+    isVoiceCreated: json['isVoiceCreated'] as bool? ?? false,
+    deletedAt: json['deletedAt'] != null ? DateTime.parse(json['deletedAt'] as String) : null,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    updatedAt: DateTime.parse(json['updatedAt'] as String),
+    items: items,
+  );
 }

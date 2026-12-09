@@ -360,6 +360,21 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 22) {
+      final invoicesTable22 = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='invoices'");
+      if (invoicesTable22.isNotEmpty) {
+        final cols22 = (await db.rawQuery('PRAGMA table_info(invoices)'))
+            .map((c) => c['name'] as String)
+            .toSet();
+        Future<void> add22(String name, String ddl) async {
+          if (!cols22.contains(name)) await db.execute('ALTER TABLE invoices ADD COLUMN $name $ddl');
+        }
+        await add22('original_grand_total', 'REAL');
+        await add22('original_received_amount', 'REAL');
+        await add22('refunded_amount', 'REAL NOT NULL DEFAULT 0');
+      }
+    }
     if (oldVersion < 21) {
       // P0 (QA-FIN-01 / QA-SYNC-01..04): money normalised to whole paise,
       // invoice calc version + tax override, persistent sync state.
@@ -594,6 +609,13 @@ class DatabaseHelper {
         sync_error_code TEXT,
         sync_error_message TEXT,
         conflict_at TEXT,
+        -- v22 (QA-RET-04): what the bill was worth and how much had been paid
+        -- BEFORE any return/void touched it, and the running total handed back
+        -- (cash) or credited back (customer advance). grand_total/received_amount
+        -- keep describing the bill as it stands now.
+        original_grand_total REAL,
+        original_received_amount REAL,
+        refunded_amount REAL NOT NULL DEFAULT 0,
         deleted_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT,

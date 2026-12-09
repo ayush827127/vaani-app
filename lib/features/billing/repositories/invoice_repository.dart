@@ -716,7 +716,13 @@ class InvoiceRepository {
           whereArgs: [clashId],
         );
       }
+      // The local return audit is not part of the sync payload: keep it
+      // when a pull replaces this row.
+      final audit = await txn.query('invoices',
+          columns: ['original_grand_total', 'original_received_amount', 'refunded_amount'],
+          where: 'id = ?', whereArgs: [invoice.id]);
       final map = invoice.toMap();
+      if (audit.isNotEmpty) map.addAll(audit.first);
       map['deleted_at'] = invoice.deletedAt?.toIso8601String();
       // A bill that came down from the cloud is, by definition, on the server.
       map['sync_status'] = 'synced';
@@ -728,6 +734,8 @@ class InvoiceRepository {
           'invoice_id': invoice.id,
           'item_id': item.itemId,
           'item_name': item.itemName,
+          'item_type': item.itemType.dbValue,
+          'inventory_tracked': item.inventoryTracked ? 1 : 0,
           'quantity': item.quantity,
           'selling_price': item.sellingPrice,
           'gst_rate': item.gstRate,
@@ -738,6 +746,22 @@ class InvoiceRepository {
         });
       }
     });
+  }
+
+  /// What a returned/cancelled bill was worth and had received before any
+  /// reversal, and how much has been handed or credited back since (QA-RET-04).
+  /// Null originals = the bill was never returned or voided.
+  Future<({double? originalGrandTotal, double? originalReceived, double refunded})> getReturnAudit(int invoiceId) async {
+    final db = await _db.database;
+    final r = await db.query('invoices',
+        columns: ['original_grand_total', 'original_received_amount', 'refunded_amount'],
+        where: 'id = ?', whereArgs: [invoiceId]);
+    if (r.isEmpty) return (originalGrandTotal: null, originalReceived: null, refunded: 0.0);
+    return (
+      originalGrandTotal: (r.first['original_grand_total'] as num?)?.toDouble(),
+      originalReceived: (r.first['original_received_amount'] as num?)?.toDouble(),
+      refunded: (r.first['refunded_amount'] as num?)?.toDouble() ?? 0.0,
+    );
   }
 
   // -- Cloud-sync state ------------------------------------------------------
@@ -1115,6 +1139,14 @@ class InvoiceRepository {
         ? AppConstants.statusPaid
         : (newReceived > 0 ? AppConstants.statusPartialPaid : AppConstants.statusPending);
 
+    // QA-RET-04: keep the bill's pre-return value and what was paid on it
+    // (first reversal only), and add up everything handed/credited back.
+    final givenBack = Money.round2(alreadyReceived - newReceived);
+    final auditRow = await txn.query('invoices',
+        columns: ['original_grand_total', 'refunded_amount'], where: 'id = ?', whereArgs: [invoice.id]);
+    final hasOriginal = auditRow.isNotEmpty && auditRow.first['original_grand_total'] != null;
+    final refundedBefore = (auditRow.isNotEmpty ? (auditRow.first['refunded_amount'] as num?) : null)?.toDouble() ?? 0;
+
     await txn.update(
       'invoices',
       {
@@ -1125,6 +1157,9 @@ class InvoiceRepository {
         'received_amount': newReceived,
         'pending_amount': newPending,
         'status': newStatus,
+        if (!hasOriginal) 'original_grand_total': invoice.grandTotal,
+        if (!hasOriginal) 'original_received_amount': invoice.receivedAmount,
+        'refunded_amount': Money.round2(refundedBefore + givenBack),
         'updated_at': now,
       },
       where: 'id = ?',
