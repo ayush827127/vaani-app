@@ -1089,8 +1089,9 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    // QA-ITEM-02: a Container may not have both `color` and `decoration` (the colour lives in the decoration)
+    // - the assertion fired in debug builds, the pinned tab bar never laid out and the whole body went blank.
     return Container(
-      color: backgroundColor,
       decoration: BoxDecoration(
         color: backgroundColor,
         border: Border(bottom: BorderSide(color: borderColor)),

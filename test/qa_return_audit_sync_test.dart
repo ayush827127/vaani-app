@@ -12,7 +12,6 @@ import 'package:vaani/features/inventory/repositories/item_repository.dart';
 import 'package:vaani/features/subscription/repositories/subscription_repository.dart';
 import 'package:vaani/features/subscription/services/subscription_api_client.dart';
 import 'package:vaani/features/sync/repositories/data_sync_repository.dart';
-import 'package:vaani/features/sync/repositories/record_sync_state_repository.dart';
 import 'package:vaani/features/sync/services/cloudinary_upload_service.dart';
 import 'package:vaani/features/sync/services/sync_api_client.dart';
 import 'package:vaani/core/utils/money.dart';
