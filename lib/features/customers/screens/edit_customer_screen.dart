@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/permission_service.dart';
+import '../../../core/utils/phone_validator.dart';
 import '../../../core/di/injector.dart';
 import '../../../shared/models/customer.dart';
 import '../repositories/customer_repository.dart';
@@ -325,6 +326,11 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
               keyboardType: TextInputType.phone,
               style: TextStyle(color: c.textPrimary),
               decoration: InputDecoration(labelText: l10n.phone),
+              // A legacy/pulled number that was never valid must not block
+              // editing other fields: only a changed value is validated.
+              validator: (v) => (v ?? '').trim() == (widget.customer.phone ?? '').trim()
+                  ? null
+                  : validateCustomerPhone(v),
             ),
             const SizedBox(height: 16),
             TextFormField(

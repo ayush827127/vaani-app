@@ -27,6 +27,7 @@ import '../../../shared/widgets/item_avatar.dart';
 import '../../../shared/widgets/barcode_scanner_screen.dart';
 import '../../../shared/widgets/shell_scaffold_key.dart';
 import '../../../core/utils/permission_service.dart';
+import '../../../core/utils/phone_validator.dart';
 import '../../../core/services/voice_recognition_service.dart';
 import '../widgets/payment_bottom_sheet.dart';
 import '../../../l10n/l10n_extensions.dart';
@@ -3539,6 +3540,7 @@ class _AddCustomerDialog extends StatefulWidget {
 class _AddCustomerDialogState extends State<_AddCustomerDialog> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _phoneCtrl;
+  String? _phoneError;
 
   @override
   void initState() {
@@ -3613,7 +3615,10 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
           const SizedBox(height: 8),
           TextField(
             controller: _phoneCtrl,
-            decoration: InputDecoration(labelText: 'Phone', labelStyle: TextStyle(color: c.textSecondary)),
+            onChanged: (_) {
+              if (_phoneError != null) setState(() => _phoneError = null);
+            },
+            decoration: InputDecoration(labelText: 'Phone', errorText: _phoneError, labelStyle: TextStyle(color: c.textSecondary)),
             style: TextStyle(color: c.textPrimary),
             keyboardType: TextInputType.phone,
           ),
@@ -3625,7 +3630,15 @@ class _AddCustomerDialogState extends State<_AddCustomerDialog> {
           child: Text('Cancel', style: TextStyle(color: c.textSecondary)),
         ),
         TextButton(
-          onPressed: () => Navigator.pop(context, (name: _nameCtrl.text, phone: _phoneCtrl.text)),
+          onPressed: () {
+            final problem = validateCustomerPhone(_phoneCtrl.text);
+            if (problem != null) {
+              setState(() => _phoneError = problem);
+              return;
+            }
+            final cleaned = _phoneCtrl.text.trim().isEmpty ? '' : (cleanContactPhoneNumber(_phoneCtrl.text) ?? _phoneCtrl.text.trim());
+            Navigator.pop(context, (name: _nameCtrl.text, phone: cleaned));
+          },
           child: const Text('Add Customer', style: TextStyle(color: AppColors.primaryLight)),
         ),
       ],
