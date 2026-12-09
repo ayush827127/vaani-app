@@ -837,6 +837,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       onSuccess: () async {
         final refreshed = await getIt<CustomerRepository>().getAllCustomers(_shopId);
         if (mounted) setState(() => _customers = refreshed);
+        // The sale just deducted stock: refresh the grid's Qty badges (the
+        // catalogue is no longer reloaded on every rebuild trigger).
+        await _loadItems();
         if (!mounted) return;
         ref.read(cartProvider.notifier).clear();
         setState(() {
