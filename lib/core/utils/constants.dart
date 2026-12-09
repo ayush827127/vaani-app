@@ -1,7 +1,7 @@
 class AppConstants {
   static const String appName = 'Vaani';
   static const String dbName = 'vaani.db';
-  static const int dbVersion = 22;
+  static const int dbVersion = 23;
 
   // Resource-cap numbers (voice/manual invoice limits, staff limit) used to
   // live here as hardcoded constants keyed to "the Basic plan" by name.

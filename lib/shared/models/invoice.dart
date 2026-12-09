@@ -133,6 +133,13 @@ class Invoice {
   final String? syncErrorMessage;
   final DateTime? conflictAt;
 
+  // Return/cancellation audit (QA-RET-04): what the bill was worth and had received before the first
+  // return or cancellation, and everything handed or credited back since. Not written by toMap()
+  // (managed by InvoiceRepository so a stale write can never erase it); synced to the server.
+  final double? originalGrandTotal;
+  final double? originalReceivedAmount;
+  final double refundedAmount;
+
   bool get hasSyncConflict => syncStatus == 'conflict';
 
   const Invoice({
@@ -166,6 +173,9 @@ class Invoice {
     this.syncErrorCode,
     this.syncErrorMessage,
     this.conflictAt,
+    this.originalGrandTotal,
+    this.originalReceivedAmount,
+    this.refundedAmount = 0,
   });
 
   // deleted_at is deliberately excluded — see the matching note on
@@ -223,6 +233,9 @@ class Invoice {
         syncErrorCode: map['sync_error_code'] as String?,
         syncErrorMessage: map['sync_error_message'] as String?,
         conflictAt: map['conflict_at'] != null ? DateTime.tryParse(map['conflict_at'] as String) : null,
+        originalGrandTotal: (map['original_grand_total'] as num?)?.toDouble(),
+        originalReceivedAmount: (map['original_received_amount'] as num?)?.toDouble(),
+        refundedAmount: (map['refunded_amount'] as num?)?.toDouble() ?? 0,
         deletedAt: map['deleted_at'] != null ? DateTime.parse(map['deleted_at'] as String) : null,
         createdAt: DateTime.parse(map['created_at'] as String),
         updatedAt: map['updated_at'] != null

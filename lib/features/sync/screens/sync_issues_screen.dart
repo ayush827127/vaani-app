@@ -7,7 +7,10 @@ import '../../../core/utils/formatters.dart';
 import '../../../shared/models/invoice.dart';
 import '../../auth/repositories/shop_repository.dart';
 import '../../billing/repositories/invoice_repository.dart';
+import '../../customers/repositories/customer_repository.dart';
+import '../../inventory/repositories/item_repository.dart';
 import '../repositories/data_sync_repository.dart';
+import '../repositories/record_sync_state_repository.dart';
 
 /// Bills the cloud refused. They are safe on this device (stock, customer
 /// balances and the bill itself are untouched); this screen is where the
@@ -26,6 +29,8 @@ class SyncIssuesScreen extends StatefulWidget {
 
 class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
   List<Invoice> _invoices = [];
+  List<RecordSyncIssue> _records = [];
+  final Map<String, String> _recordNames = {};
   int? _shopId;
   bool _loading = true;
   bool _busy = false;
@@ -43,10 +48,19 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
       return;
     }
     final list = await getIt<InvoiceRepository>().getConflictInvoices(shop!.id!);
+    final records = await RecordSyncStateRepository().listIssues();
+    _recordNames.clear();
+    for (final r in records) {
+      final name = r.entity == 'item'
+          ? (await getIt<ItemRepository>().getItemById(r.localId))?.name
+          : (await getIt<CustomerRepository>().getCustomerById(r.localId))?.name;
+      _recordNames['${r.entity}:${r.localId}'] = name ?? '(deleted record)';
+    }
     if (!mounted) return;
     setState(() {
       _shopId = shop.id;
       _invoices = list;
+      _records = records;
       _loading = false;
     });
   }
@@ -109,7 +123,7 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : _invoices.isEmpty
+          : (_invoices.isEmpty && _records.isEmpty)
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
@@ -135,8 +149,66 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
                     ),
                     const SizedBox(height: 12),
                     for (final inv in _invoices) _card(context, inv),
+                    if (_records.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text('Items and customers needing attention',
+                          style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      for (final r in _records) _recordCard(context, r),
+                    ],
                   ],
                 ),
+    );
+  }
+
+  Future<void> _fixRecord(RecordSyncIssue r) async {
+    if (r.entity == 'item') {
+      await context.push('/inventory/add', extra: r.localId);
+    } else {
+      final customer = await getIt<CustomerRepository>().getCustomerById(r.localId);
+      if (customer == null || !mounted) return;
+      await context.push('/customers/${r.localId}/edit', extra: customer);
+    }
+    await _load();
+  }
+
+  Future<void> _dismissRecord(RecordSyncIssue r) async {
+    await RecordSyncStateRepository().clearIssues(r.entity, [r.localId]);
+    await _load();
+  }
+
+  Widget _recordCard(BuildContext context, RecordSyncIssue r) {
+    final c = context.colors;
+    final name = _recordNames['${r.entity}:${r.localId}'] ?? '';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${r.entity == 'item' ? 'Item' : 'Customer'}: $name',
+                style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700, fontSize: 15)),
+            const SizedBox(height: 6),
+            Text(r.isConflict ? 'Changed on another device' : 'Needs correction',
+                style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600, fontSize: 13)),
+            const SizedBox(height: 2),
+            Text(r.message, style: TextStyle(color: c.textSecondary, fontSize: 12.5)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 4, children: [
+              if (!r.isConflict)
+                FilledButton(
+                  onPressed: _busy ? null : () => _fixRecord(r),
+                  child: Text(r.entity == 'item' ? 'Edit item' : 'Edit customer'),
+                ),
+              OutlinedButton(
+                onPressed: _busy ? null : () => _dismissRecord(r),
+                child: Text(r.isConflict ? 'OK' : 'Dismiss'),
+              ),
+            ]),
+          ],
+        ),
+      ),
     );
   }
 

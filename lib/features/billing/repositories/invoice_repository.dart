@@ -722,7 +722,13 @@ class InvoiceRepository {
           columns: ['original_grand_total', 'original_received_amount', 'refunded_amount'],
           where: 'id = ?', whereArgs: [invoice.id]);
       final map = invoice.toMap();
-      if (audit.isNotEmpty) map.addAll(audit.first);
+      // Merge local and cloud audit monotonically: originals are set once (local wins), refunded
+      // only ever grows - a pull can never erase or shrink the payment history.
+      final localAudit = audit.isNotEmpty ? audit.first : const <String, Object?>{};
+      map['original_grand_total'] = localAudit['original_grand_total'] ?? invoice.originalGrandTotal;
+      map['original_received_amount'] = localAudit['original_received_amount'] ?? invoice.originalReceivedAmount;
+      final localRefunded = (localAudit['refunded_amount'] as num?)?.toDouble() ?? 0;
+      map['refunded_amount'] = localRefunded > invoice.refundedAmount ? localRefunded : invoice.refundedAmount;
       map['deleted_at'] = invoice.deletedAt?.toIso8601String();
       // A bill that came down from the cloud is, by definition, on the server.
       map['sync_status'] = 'synced';

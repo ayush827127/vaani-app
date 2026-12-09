@@ -360,6 +360,28 @@ class DatabaseHelper {
         }
       }
     }
+    if (oldVersion < 23) {
+      // QA-SYNC-11 / QA-VAL-ITEM-01: server record versions and per-record sync issues.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_versions (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_sync_issues (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        field TEXT,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
+    }
     if (oldVersion < 22) {
       final invoicesTable22 = await db.rawQuery(
           "SELECT name FROM sqlite_master WHERE type='table' AND name='invoices'");
@@ -475,6 +497,25 @@ class DatabaseHelper {
   }
 
   Future<void> _createTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_versions (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        version INTEGER NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS record_sync_issues (
+        entity TEXT NOT NULL,
+        local_id INTEGER NOT NULL,
+        code TEXT NOT NULL,
+        field TEXT,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (entity, local_id)
+      )
+    ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS shops (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -762,6 +803,8 @@ class DatabaseHelper {
     // and categories were missing here — both reference shops/customers, so
     // skipping them left orphaned rows behind after every reset (account
     // deletion, and now also createShop()'s wipe-before-create).
+    await db.delete('record_versions');
+    await db.delete('record_sync_issues');
     await db.delete('payment_transactions');
     await db.delete('inventory_transactions');
     await db.delete('invoice_items');
