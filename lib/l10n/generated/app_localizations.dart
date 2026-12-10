@@ -4813,6 +4813,865 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invoice items'**
   String get billItemsHeading;
+
+  /// No description provided for @aiReady.
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to know about your shop?'**
+  String get aiReady;
+
+  /// No description provided for @aiNoSales.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no sales recorded today.'**
+  String get aiNoSales;
+
+  /// No description provided for @aiTopSellerResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s top seller is {name}. Units sold: {units}.'**
+  String aiTopSellerResult(String name, String units);
+
+  /// No description provided for @aiSalesTodayResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Today: {amount} across {count} bills.'**
+  String aiSalesTodayResult(String amount, int count);
+
+  /// No description provided for @aiProfitResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s estimated profit is {amount}.'**
+  String aiProfitResult(String amount);
+
+  /// No description provided for @aiWeekResult.
+  ///
+  /// In en, this message translates to:
+  /// **'This week: {amount} across {count} bills, averaging {average} per day.'**
+  String aiWeekResult(String amount, int count, String average);
+
+  /// No description provided for @aiMonthResult.
+  ///
+  /// In en, this message translates to:
+  /// **'This month: {amount} across {count} bills.'**
+  String aiMonthResult(String amount, int count);
+
+  /// No description provided for @aiStockSufficient.
+  ///
+  /// In en, this message translates to:
+  /// **'All items are sufficiently stocked.'**
+  String get aiStockSufficient;
+
+  /// No description provided for @aiRestockResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Consider restocking these items:\n{items}'**
+  String aiRestockResult(String items);
+
+  /// No description provided for @aiCustomerResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Your top customers:\n{customers}'**
+  String aiCustomerResult(String customers);
+
+  /// No description provided for @aiBillResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Bills created today: {count}.'**
+  String aiBillResult(int count);
+
+  /// No description provided for @aiNoItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an item to see your stock here.'**
+  String get aiNoItems;
+
+  /// No description provided for @aiInventoryResult.
+  ///
+  /// In en, this message translates to:
+  /// **'In stock: {available}\nLow stock: {low}\nOut of stock: {empty}\nTotal items: {total}'**
+  String aiInventoryResult(
+      String available, String low, String empty, String total);
+
+  /// No description provided for @aiUnknownQuery.
+  ///
+  /// In en, this message translates to:
+  /// **'Try a suggested question about sales, stock or customers.'**
+  String get aiUnknownQuery;
+
+  /// No description provided for @printerConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer Connection'**
+  String get printerConnection;
+
+  /// No description provided for @printerConnectionStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection Status'**
+  String get printerConnectionStatus;
+
+  /// No description provided for @printerPaperSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper Settings'**
+  String get printerPaperSettings;
+
+  /// No description provided for @printerPaperWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper Width'**
+  String get printerPaperWidth;
+
+  /// No description provided for @printerPrintSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Print Settings'**
+  String get printerPrintSettings;
+
+  /// No description provided for @printerDisconnectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect Printer'**
+  String get printerDisconnectTitle;
+
+  /// No description provided for @printerDisconnectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you want to disconnect the current printer?'**
+  String get printerDisconnectBody;
+
+  /// No description provided for @printerDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get printerDisconnect;
+
+  /// No description provided for @printerTestPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Test Print'**
+  String get printerTestPrint;
+
+  /// No description provided for @printerBluetoothPicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Bluetooth Printer'**
+  String get printerBluetoothPicker;
+
+  /// No description provided for @printerUsbPicker.
+  ///
+  /// In en, this message translates to:
+  /// **'Select USB Printer'**
+  String get printerUsbPicker;
+
+  /// No description provided for @printerBluetooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Bluetooth'**
+  String get printerBluetooth;
+
+  /// No description provided for @printerUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'USB'**
+  String get printerUsb;
+
+  /// No description provided for @printerAutoPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Print'**
+  String get printerAutoPrint;
+
+  /// No description provided for @printerAutoPrintHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Print automatically after saving invoice'**
+  String get printerAutoPrintHint;
+
+  /// No description provided for @printerDuplicate.
+  ///
+  /// In en, this message translates to:
+  /// **'Print Duplicate'**
+  String get printerDuplicate;
+
+  /// No description provided for @printerDuplicateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Print 2 copies of each invoice'**
+  String get printerDuplicateHint;
+
+  /// No description provided for @printerShowTax.
+  ///
+  /// In en, this message translates to:
+  /// **'Show GST'**
+  String get printerShowTax;
+
+  /// No description provided for @printerShowTaxHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Include GST amount on invoice'**
+  String get printerShowTaxHint;
+
+  /// No description provided for @printerLogo.
+  ///
+  /// In en, this message translates to:
+  /// **'Print Logo'**
+  String get printerLogo;
+
+  /// No description provided for @printerLogoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Print shop logo at top (PDF only)'**
+  String get printerLogoHint;
+
+  /// No description provided for @printerQr.
+  ///
+  /// In en, this message translates to:
+  /// **'Print QR Code'**
+  String get printerQr;
+
+  /// No description provided for @printerQrHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Print UPI QR code for payment'**
+  String get printerQrHint;
+
+  /// No description provided for @printerReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect'**
+  String get printerReconnect;
+
+  /// No description provided for @printerAutoReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto Reconnect'**
+  String get printerAutoReconnect;
+
+  /// No description provided for @printerAutoReconnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect to saved printer on app startup'**
+  String get printerAutoReconnectHint;
+
+  /// No description provided for @notificationsMarkRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark all read'**
+  String get notificationsMarkRead;
+
+  /// No description provided for @notificationsEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock alerts and shop updates will appear here.'**
+  String get notificationsEmptyHint;
+
+  /// No description provided for @syncIssuesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync issues'**
+  String get syncIssuesTitle;
+
+  /// No description provided for @syncRetryAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry all'**
+  String get syncRetryAll;
+
+  /// No description provided for @syncNoIssues.
+  ///
+  /// In en, this message translates to:
+  /// **'No sync issues - every bill is in the cloud.'**
+  String get syncNoIssues;
+
+  /// No description provided for @syncRecordsNeedAttention.
+  ///
+  /// In en, this message translates to:
+  /// **'Items and customers needing attention'**
+  String get syncRecordsNeedAttention;
+
+  /// No description provided for @syncRenumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Renumber & retry'**
+  String get syncRenumber;
+
+  /// No description provided for @upgradePlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade plan'**
+  String get upgradePlan;
+
+  /// No description provided for @syncViewBill.
+  ///
+  /// In en, this message translates to:
+  /// **'View bill'**
+  String get syncViewBill;
+
+  /// No description provided for @syncPendingExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'These changes are saved on this phone. Review the entries below to finish syncing.'**
+  String get syncPendingExplanation;
+
+  /// No description provided for @syncRecordConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed on another device'**
+  String get syncRecordConflict;
+
+  /// No description provided for @syncRecordCorrection.
+  ///
+  /// In en, this message translates to:
+  /// **'Review and correct'**
+  String get syncRecordCorrection;
+
+  /// No description provided for @syncConflictReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the current details before editing again.'**
+  String get syncConflictReview;
+
+  /// No description provided for @syncRejectedReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this record and check the details before trying again.'**
+  String get syncRejectedReview;
+
+  /// No description provided for @syncBillRetryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review this bill or try syncing again.'**
+  String get syncBillRetryHint;
+
+  /// No description provided for @cloudSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud Sync'**
+  String get cloudSync;
+
+  /// No description provided for @syncIssueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} records need attention'**
+  String syncIssueCount(int count);
+
+  /// No description provided for @lastSyncedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Last synced: {date}'**
+  String lastSyncedAt(String date);
+
+  /// No description provided for @syncNever.
+  ///
+  /// In en, this message translates to:
+  /// **'This device has not synced yet.'**
+  String get syncNever;
+
+  /// No description provided for @syncInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get syncInProgress;
+
+  /// No description provided for @backupPickerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the file picker. Please try again.'**
+  String get backupPickerFailed;
+
+  /// No description provided for @plansHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Plans'**
+  String get plansHeading;
+
+  /// No description provided for @planCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current plan'**
+  String get planCurrent;
+
+  /// No description provided for @planFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get planFree;
+
+  /// No description provided for @planConfirmPaid.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, I paid'**
+  String get planConfirmPaid;
+
+  /// No description provided for @planTryFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Start 14-day free trial'**
+  String get planTryFree;
+
+  /// No description provided for @planPaymentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'UPI payments are checked manually. Your current plan keeps working during verification.'**
+  String get planPaymentHint;
+
+  /// No description provided for @membersEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No team members yet'**
+  String get membersEmpty;
+
+  /// No description provided for @memberOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get memberOwner;
+
+  /// No description provided for @memberManager.
+  ///
+  /// In en, this message translates to:
+  /// **'Manager'**
+  String get memberManager;
+
+  /// No description provided for @memberCashier.
+  ///
+  /// In en, this message translates to:
+  /// **'Cashier'**
+  String get memberCashier;
+
+  /// No description provided for @syncMonthlyLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly bill limit reached'**
+  String get syncMonthlyLimit;
+
+  /// No description provided for @syncDuplicateBill.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill number already in use'**
+  String get syncDuplicateBill;
+
+  /// No description provided for @loginSyncPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in. Shop data will sync when a connection is available.'**
+  String get loginSyncPending;
+
+  /// No description provided for @loginConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting. This can take a moment.'**
+  String get loginConnecting;
+
+  /// No description provided for @loginOtpDigit.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code digit {digit} of 6'**
+  String loginOtpDigit(int digit);
+
+  /// No description provided for @helpFirstBill.
+  ///
+  /// In en, this message translates to:
+  /// **'From Home, choose New Bill or Speak. Add items, review the total, then choose a payment method.'**
+  String get helpFirstBill;
+
+  /// No description provided for @helpOfflineSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Bills can be saved offline. Open Sync Issues in Profile after reconnecting to see any entries that need attention.'**
+  String get helpOfflineSync;
+
+  /// No description provided for @helpBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Use Backup and Restore in Profile to save a copy of your shop data or restore a backup file.'**
+  String get helpBackup;
+
+  /// No description provided for @planTrialStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Your 14-day Pro trial has started'**
+  String get planTrialStarted;
+
+  /// No description provided for @planPaymentQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'Did the payment go through?'**
+  String get planPaymentQuestion;
+
+  /// No description provided for @planPaymentSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment submitted'**
+  String get planPaymentSubmitted;
+
+  /// No description provided for @planInvoiceUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoices used this month'**
+  String get planInvoiceUsage;
+
+  /// No description provided for @planStaffUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff members used'**
+  String get planStaffUsage;
+
+  /// No description provided for @planTrialOffer.
+  ///
+  /// In en, this message translates to:
+  /// **'Try Pro Free for 14 Days'**
+  String get planTrialOffer;
+
+  /// No description provided for @planProTrial.
+  ///
+  /// In en, this message translates to:
+  /// **'Pro Trial'**
+  String get planProTrial;
+
+  /// No description provided for @planTrialEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Pro trial has ended.'**
+  String get planTrialEnded;
+
+  /// No description provided for @okay.
+  ///
+  /// In en, this message translates to:
+  /// **'OK'**
+  String get okay;
+
+  /// No description provided for @planSwitchAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {plan}'**
+  String planSwitchAction(String plan);
+
+  /// No description provided for @planSwitchSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched to {plan}'**
+  String planSwitchSuccess(String plan);
+
+  /// No description provided for @planPayViaUpi.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay {amount} via UPI'**
+  String planPayViaUpi(String amount);
+
+  /// No description provided for @planPriceMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'{amount} per month'**
+  String planPriceMonthly(String amount);
+
+  /// No description provided for @planTrialDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Days remaining: {count}'**
+  String planTrialDays(int count);
+
+  /// No description provided for @planInvoiceLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Bills per month: {limit}'**
+  String planInvoiceLimit(String limit);
+
+  /// No description provided for @planStaffLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Additional staff: {limit}'**
+  String planStaffLimit(String limit);
+
+  /// No description provided for @planUnlimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited'**
+  String get planUnlimited;
+
+  /// No description provided for @planLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load plans'**
+  String get planLoadFailed;
+
+  /// No description provided for @planPaymentConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the {amount} payment for {plan} in your UPI app.'**
+  String planPaymentConfirmBody(String amount, String plan);
+
+  /// No description provided for @planPaymentPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification pending for the {amount} payment for {plan}.'**
+  String planPaymentPending(String amount, String plan);
+
+  /// No description provided for @planTrialOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Each shop can use the Pro trial once.'**
+  String get planTrialOnce;
+
+  /// No description provided for @planTrialBenefits.
+  ///
+  /// In en, this message translates to:
+  /// **'Use unlimited invoices, reports, AI Manager and other Pro features for 14 days.'**
+  String get planTrialBenefits;
+
+  /// No description provided for @planBasicNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The Basic plan has a monthly bill limit. Pro includes unlimited bills and additional features.'**
+  String get planBasicNotice;
+
+  /// No description provided for @planClaimRecorded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your payment claim is recorded. You can keep using the app during verification.'**
+  String get planClaimRecorded;
+
+  /// No description provided for @planStaffUpgrade.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff management is available with Pro.'**
+  String get planStaffUpgrade;
+
+  /// No description provided for @planInvoiceLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill limit reached. Pro includes unlimited bills.'**
+  String get planInvoiceLimitReached;
+
+  /// No description provided for @planStaffLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff limit reached. Upgrade to invite more staff.'**
+  String get planStaffLimitReached;
+
+  /// No description provided for @planRenewalDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Renews or ends: {date}'**
+  String planRenewalDate(String date);
+
+  /// No description provided for @printerNoUsb.
+  ///
+  /// In en, this message translates to:
+  /// **'No USB printers found. Connect your printer via OTG cable.'**
+  String get printerNoUsb;
+
+  /// No description provided for @printerSendingTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending test print...'**
+  String get printerSendingTest;
+
+  /// No description provided for @printerDisconnectedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Printer disconnected.'**
+  String get printerDisconnectedNotice;
+
+  /// No description provided for @printerConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get printerConnected;
+
+  /// No description provided for @printerConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting...'**
+  String get printerConnecting;
+
+  /// No description provided for @printerNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not Connected'**
+  String get printerNotConnected;
+
+  /// No description provided for @printerConnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'No printer connected. Tap Connect above.'**
+  String get printerConnectHint;
+
+  /// No description provided for @printerPairedDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Paired Bluetooth devices:'**
+  String get printerPairedDevices;
+
+  /// No description provided for @printerNoBluetooth.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair a printer in system Bluetooth settings first.'**
+  String get printerNoBluetooth;
+
+  /// No description provided for @printerConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect. Check the printer connection and try again.'**
+  String get printerConnectionFailed;
+
+  /// No description provided for @printerTestSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Test print sent.'**
+  String get printerTestSent;
+
+  /// No description provided for @printerTestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Test print failed. Check the connection.'**
+  String get printerTestFailed;
+
+  /// No description provided for @phoneAlreadyRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone number is already registered. Try a different number.'**
+  String get phoneAlreadyRegistered;
+
+  /// No description provided for @syncFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync finished.'**
+  String get syncFinished;
+
+  /// No description provided for @syncSomeNeedReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Some records still need attention in Sync Issues.'**
+  String get syncSomeNeedReview;
+
+  /// No description provided for @syncSignInAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again to resume syncing.'**
+  String get syncSignInAgain;
+
+  /// No description provided for @syncWaitingConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes are saved here and will sync when a connection is available.'**
+  String get syncWaitingConnection;
+
+  /// No description provided for @backupConfirmRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore this backup?'**
+  String get backupConfirmRestore;
+
+  /// No description provided for @backupRestored.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup restored'**
+  String get backupRestored;
+
+  /// No description provided for @backupExitApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit App Now'**
+  String get backupExitApp;
+
+  /// No description provided for @backupConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring replaces the current items, customers, bills and payments with the selected backup. Changes recorded since the backup will be lost.'**
+  String get backupConfirmBody;
+
+  /// No description provided for @backupRestartHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Close and reopen Vaani to load the restored data.'**
+  String get backupRestartHint;
+
+  /// No description provided for @backupSaveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a copy of items, customers, bills and payments outside this app.'**
+  String get backupSaveHint;
+
+  /// No description provided for @backupLastSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Last backup: {date}'**
+  String backupLastSaved(String date);
+
+  /// No description provided for @backupRestoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring…'**
+  String get backupRestoring;
+
+  /// No description provided for @membersLimitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Staff limit reached'**
+  String get membersLimitTitle;
+
+  /// No description provided for @membersNotNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get membersNotNow;
+
+  /// No description provided for @membersLimitBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade your plan to invite more staff.'**
+  String get membersLimitBody;
+
+  /// No description provided for @inventoryBulkImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Bulk Import Items'**
+  String get inventoryBulkImport;
+
+  /// No description provided for @inventoryBulkImportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add many items at once from a spreadsheet.'**
+  String get inventoryBulkImportHint;
+
+  /// No description provided for @inventoryDownloadTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Download Template'**
+  String get inventoryDownloadTemplate;
+
+  /// No description provided for @inventoryTemplateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'An Excel sheet with the right columns'**
+  String get inventoryTemplateHint;
+
+  /// No description provided for @inventoryUploadSheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload Filled Sheet'**
+  String get inventoryUploadSheet;
+
+  /// No description provided for @inventoryUploadHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review before anything is added'**
+  String get inventoryUploadHint;
+
+  /// No description provided for @inventoryReviewImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Review Import'**
+  String get inventoryReviewImport;
+
+  /// No description provided for @inventoryImportCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Import {count} items'**
+  String inventoryImportCount(int count);
 }
 
 class _AppLocalizationsDelegate

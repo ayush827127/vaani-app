@@ -2612,4 +2612,511 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get billItemsHeading => 'Invoice items';
+
+  @override
+  String get aiReady => 'What would you like to know about your shop?';
+
+  @override
+  String get aiNoSales => 'There are no sales recorded today.';
+
+  @override
+  String aiTopSellerResult(String name, String units) {
+    return 'Today’s top seller is $name. Units sold: $units.';
+  }
+
+  @override
+  String aiSalesTodayResult(String amount, int count) {
+    return 'Today: $amount across $count bills.';
+  }
+
+  @override
+  String aiProfitResult(String amount) {
+    return 'Today’s estimated profit is $amount.';
+  }
+
+  @override
+  String aiWeekResult(String amount, int count, String average) {
+    return 'This week: $amount across $count bills, averaging $average per day.';
+  }
+
+  @override
+  String aiMonthResult(String amount, int count) {
+    return 'This month: $amount across $count bills.';
+  }
+
+  @override
+  String get aiStockSufficient => 'All items are sufficiently stocked.';
+
+  @override
+  String aiRestockResult(String items) {
+    return 'Consider restocking these items:\n$items';
+  }
+
+  @override
+  String aiCustomerResult(String customers) {
+    return 'Your top customers:\n$customers';
+  }
+
+  @override
+  String aiBillResult(int count) {
+    return 'Bills created today: $count.';
+  }
+
+  @override
+  String get aiNoItems => 'Add an item to see your stock here.';
+
+  @override
+  String aiInventoryResult(
+      String available, String low, String empty, String total) {
+    return 'In stock: $available\nLow stock: $low\nOut of stock: $empty\nTotal items: $total';
+  }
+
+  @override
+  String get aiUnknownQuery =>
+      'Try a suggested question about sales, stock or customers.';
+
+  @override
+  String get printerConnection => 'Printer Connection';
+
+  @override
+  String get printerConnectionStatus => 'Connection Status';
+
+  @override
+  String get printerPaperSettings => 'Paper Settings';
+
+  @override
+  String get printerPaperWidth => 'Paper Width';
+
+  @override
+  String get printerPrintSettings => 'Print Settings';
+
+  @override
+  String get printerDisconnectTitle => 'Disconnect Printer';
+
+  @override
+  String get printerDisconnectBody =>
+      'Are you sure you want to disconnect the current printer?';
+
+  @override
+  String get printerDisconnect => 'Disconnect';
+
+  @override
+  String get printerTestPrint => 'Test Print';
+
+  @override
+  String get printerBluetoothPicker => 'Select Bluetooth Printer';
+
+  @override
+  String get printerUsbPicker => 'Select USB Printer';
+
+  @override
+  String get printerBluetooth => 'Bluetooth';
+
+  @override
+  String get printerUsb => 'USB';
+
+  @override
+  String get printerAutoPrint => 'Auto Print';
+
+  @override
+  String get printerAutoPrintHint => 'Print automatically after saving invoice';
+
+  @override
+  String get printerDuplicate => 'Print Duplicate';
+
+  @override
+  String get printerDuplicateHint => 'Print 2 copies of each invoice';
+
+  @override
+  String get printerShowTax => 'Show GST';
+
+  @override
+  String get printerShowTaxHint => 'Include GST amount on invoice';
+
+  @override
+  String get printerLogo => 'Print Logo';
+
+  @override
+  String get printerLogoHint => 'Print shop logo at top (PDF only)';
+
+  @override
+  String get printerQr => 'Print QR Code';
+
+  @override
+  String get printerQrHint => 'Print UPI QR code for payment';
+
+  @override
+  String get printerReconnect => 'Reconnect';
+
+  @override
+  String get printerAutoReconnect => 'Auto Reconnect';
+
+  @override
+  String get printerAutoReconnectHint =>
+      'Reconnect to saved printer on app startup';
+
+  @override
+  String get notificationsMarkRead => 'Mark all read';
+
+  @override
+  String get notificationsEmptyHint =>
+      'Stock alerts and shop updates will appear here.';
+
+  @override
+  String get syncIssuesTitle => 'Sync issues';
+
+  @override
+  String get syncRetryAll => 'Retry all';
+
+  @override
+  String get syncNoIssues => 'No sync issues - every bill is in the cloud.';
+
+  @override
+  String get syncRecordsNeedAttention =>
+      'Items and customers needing attention';
+
+  @override
+  String get syncRenumber => 'Renumber & retry';
+
+  @override
+  String get upgradePlan => 'Upgrade plan';
+
+  @override
+  String get syncViewBill => 'View bill';
+
+  @override
+  String get syncPendingExplanation =>
+      'These changes are saved on this phone. Review the entries below to finish syncing.';
+
+  @override
+  String get syncRecordConflict => 'Changed on another device';
+
+  @override
+  String get syncRecordCorrection => 'Review and correct';
+
+  @override
+  String get syncConflictReview =>
+      'Review the current details before editing again.';
+
+  @override
+  String get syncRejectedReview =>
+      'Open this record and check the details before trying again.';
+
+  @override
+  String get syncBillRetryHint => 'Review this bill or try syncing again.';
+
+  @override
+  String get cloudSync => 'Cloud Sync';
+
+  @override
+  String syncIssueCount(int count) {
+    return '$count records need attention';
+  }
+
+  @override
+  String lastSyncedAt(String date) {
+    return 'Last synced: $date';
+  }
+
+  @override
+  String get syncNever => 'This device has not synced yet.';
+
+  @override
+  String get syncInProgress => 'Syncing…';
+
+  @override
+  String get backupPickerFailed =>
+      'Could not open the file picker. Please try again.';
+
+  @override
+  String get plansHeading => 'Plans';
+
+  @override
+  String get planCurrent => 'Current plan';
+
+  @override
+  String get planFree => 'Free';
+
+  @override
+  String get planConfirmPaid => 'Yes, I paid';
+
+  @override
+  String get planTryFree => 'Start 14-day free trial';
+
+  @override
+  String get planPaymentHint =>
+      'UPI payments are checked manually. Your current plan keeps working during verification.';
+
+  @override
+  String get membersEmpty => 'No team members yet';
+
+  @override
+  String get memberOwner => 'Owner';
+
+  @override
+  String get memberManager => 'Manager';
+
+  @override
+  String get memberCashier => 'Cashier';
+
+  @override
+  String get syncMonthlyLimit => 'Monthly bill limit reached';
+
+  @override
+  String get syncDuplicateBill => 'Bill number already in use';
+
+  @override
+  String get loginSyncPending =>
+      'Signed in. Shop data will sync when a connection is available.';
+
+  @override
+  String get loginConnecting => 'Connecting. This can take a moment.';
+
+  @override
+  String loginOtpDigit(int digit) {
+    return 'Verification code digit $digit of 6';
+  }
+
+  @override
+  String get helpFirstBill =>
+      'From Home, choose New Bill or Speak. Add items, review the total, then choose a payment method.';
+
+  @override
+  String get helpOfflineSync =>
+      'Bills can be saved offline. Open Sync Issues in Profile after reconnecting to see any entries that need attention.';
+
+  @override
+  String get helpBackup =>
+      'Use Backup and Restore in Profile to save a copy of your shop data or restore a backup file.';
+
+  @override
+  String get planTrialStarted => 'Your 14-day Pro trial has started';
+
+  @override
+  String get planPaymentQuestion => 'Did the payment go through?';
+
+  @override
+  String get planPaymentSubmitted => 'Payment submitted';
+
+  @override
+  String get planInvoiceUsage => 'Invoices used this month';
+
+  @override
+  String get planStaffUsage => 'Staff members used';
+
+  @override
+  String get planTrialOffer => 'Try Pro Free for 14 Days';
+
+  @override
+  String get planProTrial => 'Pro Trial';
+
+  @override
+  String get planTrialEnded => 'Your Pro trial has ended.';
+
+  @override
+  String get okay => 'OK';
+
+  @override
+  String planSwitchAction(String plan) {
+    return 'Switch to $plan';
+  }
+
+  @override
+  String planSwitchSuccess(String plan) {
+    return 'Switched to $plan';
+  }
+
+  @override
+  String planPayViaUpi(String amount) {
+    return 'Pay $amount via UPI';
+  }
+
+  @override
+  String planPriceMonthly(String amount) {
+    return '$amount per month';
+  }
+
+  @override
+  String planTrialDays(int count) {
+    return 'Days remaining: $count';
+  }
+
+  @override
+  String planInvoiceLimit(String limit) {
+    return 'Bills per month: $limit';
+  }
+
+  @override
+  String planStaffLimit(String limit) {
+    return 'Additional staff: $limit';
+  }
+
+  @override
+  String get planUnlimited => 'Unlimited';
+
+  @override
+  String get planLoadFailed => 'Could not load plans';
+
+  @override
+  String planPaymentConfirmBody(String amount, String plan) {
+    return 'Confirm the $amount payment for $plan in your UPI app.';
+  }
+
+  @override
+  String planPaymentPending(String amount, String plan) {
+    return 'Verification pending for the $amount payment for $plan.';
+  }
+
+  @override
+  String get planTrialOnce => 'Each shop can use the Pro trial once.';
+
+  @override
+  String get planTrialBenefits =>
+      'Use unlimited invoices, reports, AI Manager and other Pro features for 14 days.';
+
+  @override
+  String get planBasicNotice =>
+      'The Basic plan has a monthly bill limit. Pro includes unlimited bills and additional features.';
+
+  @override
+  String get planClaimRecorded =>
+      'Your payment claim is recorded. You can keep using the app during verification.';
+
+  @override
+  String get planStaffUpgrade => 'Staff management is available with Pro.';
+
+  @override
+  String get planInvoiceLimitReached =>
+      'Bill limit reached. Pro includes unlimited bills.';
+
+  @override
+  String get planStaffLimitReached =>
+      'Staff limit reached. Upgrade to invite more staff.';
+
+  @override
+  String planRenewalDate(String date) {
+    return 'Renews or ends: $date';
+  }
+
+  @override
+  String get printerNoUsb =>
+      'No USB printers found. Connect your printer via OTG cable.';
+
+  @override
+  String get printerSendingTest => 'Sending test print...';
+
+  @override
+  String get printerDisconnectedNotice => 'Printer disconnected.';
+
+  @override
+  String get printerConnected => 'Connected';
+
+  @override
+  String get printerConnecting => 'Connecting...';
+
+  @override
+  String get printerNotConnected => 'Not Connected';
+
+  @override
+  String get printerConnectHint => 'No printer connected. Tap Connect above.';
+
+  @override
+  String get printerPairedDevices => 'Paired Bluetooth devices:';
+
+  @override
+  String get printerNoBluetooth =>
+      'Pair a printer in system Bluetooth settings first.';
+
+  @override
+  String get printerConnectionFailed =>
+      'Could not connect. Check the printer connection and try again.';
+
+  @override
+  String get printerTestSent => 'Test print sent.';
+
+  @override
+  String get printerTestFailed => 'Test print failed. Check the connection.';
+
+  @override
+  String get phoneAlreadyRegistered =>
+      'This phone number is already registered. Try a different number.';
+
+  @override
+  String get syncFinished => 'Sync finished.';
+
+  @override
+  String get syncSomeNeedReview =>
+      'Some records still need attention in Sync Issues.';
+
+  @override
+  String get syncSignInAgain => 'Sign in again to resume syncing.';
+
+  @override
+  String get syncWaitingConnection =>
+      'Changes are saved here and will sync when a connection is available.';
+
+  @override
+  String get backupConfirmRestore => 'Restore this backup?';
+
+  @override
+  String get backupRestored => 'Backup restored';
+
+  @override
+  String get backupExitApp => 'Exit App Now';
+
+  @override
+  String get backupConfirmBody =>
+      'Restoring replaces the current items, customers, bills and payments with the selected backup. Changes recorded since the backup will be lost.';
+
+  @override
+  String get backupRestartHint =>
+      'Close and reopen Vaani to load the restored data.';
+
+  @override
+  String get backupSaveHint =>
+      'Save a copy of items, customers, bills and payments outside this app.';
+
+  @override
+  String backupLastSaved(String date) {
+    return 'Last backup: $date';
+  }
+
+  @override
+  String get backupRestoring => 'Restoring…';
+
+  @override
+  String get membersLimitTitle => 'Staff limit reached';
+
+  @override
+  String get membersNotNow => 'Not now';
+
+  @override
+  String get membersLimitBody => 'Upgrade your plan to invite more staff.';
+
+  @override
+  String get inventoryBulkImport => 'Bulk Import Items';
+
+  @override
+  String get inventoryBulkImportHint =>
+      'Add many items at once from a spreadsheet.';
+
+  @override
+  String get inventoryDownloadTemplate => 'Download Template';
+
+  @override
+  String get inventoryTemplateHint => 'An Excel sheet with the right columns';
+
+  @override
+  String get inventoryUploadSheet => 'Upload Filled Sheet';
+
+  @override
+  String get inventoryUploadHint => 'Review before anything is added';
+
+  @override
+  String get inventoryReviewImport => 'Review Import';
+
+  @override
+  String inventoryImportCount(int count) {
+    return 'Import $count items';
+  }
 }

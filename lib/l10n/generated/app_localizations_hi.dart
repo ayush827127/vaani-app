@@ -2608,4 +2608,508 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get billItemsHeading => 'बिल का सामान';
+
+  @override
+  String get aiReady => 'आप अपनी दुकान के बारे में क्या जानना चाहते हैं?';
+
+  @override
+  String get aiNoSales => 'आज की कोई बिक्री दर्ज नहीं है।';
+
+  @override
+  String aiTopSellerResult(String name, String units) {
+    return 'आज सबसे ज़्यादा बिका: $name। बिकी इकाइयाँ: $units।';
+  }
+
+  @override
+  String aiSalesTodayResult(String amount, int count) {
+    return 'आज $count बिलों में $amount की बिक्री हुई।';
+  }
+
+  @override
+  String aiProfitResult(String amount) {
+    return 'आज का अनुमानित लाभ $amount है।';
+  }
+
+  @override
+  String aiWeekResult(String amount, int count, String average) {
+    return 'इस हफ़्ते $count बिलों में $amount की बिक्री हुई। रोज़ का औसत $average है।';
+  }
+
+  @override
+  String aiMonthResult(String amount, int count) {
+    return 'इस महीने $count बिलों में $amount की बिक्री हुई।';
+  }
+
+  @override
+  String get aiStockSufficient => 'सभी सामान का स्टॉक पर्याप्त है।';
+
+  @override
+  String aiRestockResult(String items) {
+    return 'इन सामानों का स्टॉक बढ़ाएँ:\n$items';
+  }
+
+  @override
+  String aiCustomerResult(String customers) {
+    return 'आपके प्रमुख ग्राहक:\n$customers';
+  }
+
+  @override
+  String aiBillResult(int count) {
+    return 'आज बनाए गए बिल: $count।';
+  }
+
+  @override
+  String get aiNoItems => 'यहाँ स्टॉक देखने के लिए सामान जोड़ें।';
+
+  @override
+  String aiInventoryResult(
+      String available, String low, String empty, String total) {
+    return 'स्टॉक में: $available\nकम स्टॉक: $low\nस्टॉक खत्म: $empty\nकुल सामान: $total';
+  }
+
+  @override
+  String get aiUnknownQuery =>
+      'बिक्री, स्टॉक या ग्राहकों के बारे में सुझाया गया सवाल पूछें।';
+
+  @override
+  String get printerConnection => 'प्रिंटर कनेक्शन';
+
+  @override
+  String get printerConnectionStatus => 'कनेक्शन की स्थिति';
+
+  @override
+  String get printerPaperSettings => 'कागज़ की सेटिंग';
+
+  @override
+  String get printerPaperWidth => 'कागज़ की चौड़ाई';
+
+  @override
+  String get printerPrintSettings => 'प्रिंट सेटिंग';
+
+  @override
+  String get printerDisconnectTitle => 'प्रिंटर डिस्कनेक्ट करें';
+
+  @override
+  String get printerDisconnectBody =>
+      'क्या आप मौजूदा प्रिंटर को डिस्कनेक्ट करना चाहते हैं?';
+
+  @override
+  String get printerDisconnect => 'डिस्कनेक्ट करें';
+
+  @override
+  String get printerTestPrint => 'जाँच के लिए प्रिंट';
+
+  @override
+  String get printerBluetoothPicker => 'ब्लूटूथ प्रिंटर चुनें';
+
+  @override
+  String get printerUsbPicker => 'यूएसबी प्रिंटर चुनें';
+
+  @override
+  String get printerBluetooth => 'ब्लूटूथ';
+
+  @override
+  String get printerUsb => 'यूएसबी';
+
+  @override
+  String get printerAutoPrint => 'अपने आप प्रिंट करें';
+
+  @override
+  String get printerAutoPrintHint => 'बिल सेव करने के बाद अपने आप प्रिंट करें';
+
+  @override
+  String get printerDuplicate => 'दो प्रतियाँ प्रिंट करें';
+
+  @override
+  String get printerDuplicateHint => 'हर बिल की दो प्रतियाँ प्रिंट करें';
+
+  @override
+  String get printerShowTax => 'जीएसटी दिखाएँ';
+
+  @override
+  String get printerShowTaxHint => 'बिल में जीएसटी राशि शामिल करें';
+
+  @override
+  String get printerLogo => 'लोगो प्रिंट करें';
+
+  @override
+  String get printerLogoHint => 'पीडीएफ़ में ऊपर दुकान का लोगो प्रिंट करें';
+
+  @override
+  String get printerQr => 'क्यूआर कोड प्रिंट करें';
+
+  @override
+  String get printerQrHint => 'भुगतान के लिए यूपीआई क्यूआर कोड प्रिंट करें';
+
+  @override
+  String get printerReconnect => 'फिर से कनेक्ट करें';
+
+  @override
+  String get printerAutoReconnect => 'अपने आप फिर से कनेक्ट करें';
+
+  @override
+  String get printerAutoReconnectHint =>
+      'ऐप खुलने पर सेव किया गया प्रिंटर कनेक्ट करें';
+
+  @override
+  String get notificationsMarkRead => 'सभी को पढ़ा मानें';
+
+  @override
+  String get notificationsEmptyHint =>
+      'स्टॉक अलर्ट और दुकान की जानकारी यहाँ दिखेगी।';
+
+  @override
+  String get syncIssuesTitle => 'सिंक की समस्याएँ';
+
+  @override
+  String get syncRetryAll => 'सभी को फिर से आज़माएँ';
+
+  @override
+  String get syncNoIssues => 'ध्यान देने वाली कोई सिंक समस्या नहीं है।';
+
+  @override
+  String get syncRecordsNeedAttention => 'सामान और ग्राहक रिकॉर्ड देखें';
+
+  @override
+  String get syncRenumber => 'नया बिल नंबर देकर फिर कोशिश करें';
+
+  @override
+  String get upgradePlan => 'प्लान अपग्रेड करें';
+
+  @override
+  String get syncViewBill => 'बिल देखें';
+
+  @override
+  String get syncPendingExplanation =>
+      'ये बदलाव इस फ़ोन पर सेव हैं। सिंक पूरा करने के लिए नीचे दिए गए रिकॉर्ड देखें।';
+
+  @override
+  String get syncRecordConflict => 'दूसरे डिवाइस पर बदला गया';
+
+  @override
+  String get syncRecordCorrection => 'देखें और सुधारें';
+
+  @override
+  String get syncConflictReview => 'फिर से बदलने से पहले मौजूदा जानकारी देखें।';
+
+  @override
+  String get syncRejectedReview =>
+      'रिकॉर्ड खोलें और फिर कोशिश करने से पहले जानकारी जाँचें।';
+
+  @override
+  String get syncBillRetryHint => 'बिल देखें या फिर से सिंक करें।';
+
+  @override
+  String get cloudSync => 'क्लाउड सिंक';
+
+  @override
+  String syncIssueCount(int count) {
+    return '$count रिकॉर्ड पर ध्यान दें';
+  }
+
+  @override
+  String lastSyncedAt(String date) {
+    return 'पिछला सिंक: $date';
+  }
+
+  @override
+  String get syncNever => 'इस डिवाइस पर अभी सिंक नहीं हुआ है।';
+
+  @override
+  String get syncInProgress => 'सिंक हो रहा है…';
+
+  @override
+  String get backupPickerFailed => 'फ़ाइल नहीं खुल सकी। फिर से कोशिश करें।';
+
+  @override
+  String get plansHeading => 'प्लान';
+
+  @override
+  String get planCurrent => 'मौजूदा प्लान';
+
+  @override
+  String get planFree => 'मुफ़्त';
+
+  @override
+  String get planConfirmPaid => 'हाँ, भुगतान कर दिया';
+
+  @override
+  String get planTryFree => '14 दिन का मुफ़्त ट्रायल शुरू करें';
+
+  @override
+  String get planPaymentHint =>
+      'यूपीआई भुगतान की जाँच की जाती है। जाँच के दौरान मौजूदा प्लान चलता रहेगा।';
+
+  @override
+  String get membersEmpty => 'अभी टीम का कोई सदस्य नहीं है';
+
+  @override
+  String get memberOwner => 'मालिक';
+
+  @override
+  String get memberManager => 'मैनेजर';
+
+  @override
+  String get memberCashier => 'कैशियर';
+
+  @override
+  String get syncMonthlyLimit => 'बिल की मासिक सीमा पूरी हो गई';
+
+  @override
+  String get syncDuplicateBill => 'बिल नंबर पहले से इस्तेमाल हो रहा है';
+
+  @override
+  String get loginSyncPending =>
+      'साइन इन हो गया। कनेक्शन मिलने पर दुकान का डेटा सिंक होगा।';
+
+  @override
+  String get loginConnecting => 'कनेक्ट हो रहा है। इसमें थोड़ा समय लग सकता है।';
+
+  @override
+  String loginOtpDigit(int digit) {
+    return 'सत्यापन कोड का अंक $digit / 6';
+  }
+
+  @override
+  String get helpFirstBill =>
+      'होम से नया बिल या बोलें चुनें। सामान जोड़ें, कुल राशि देखें और भुगतान का तरीका चुनें।';
+
+  @override
+  String get helpOfflineSync =>
+      'बिल ऑफ़लाइन सेव हो सकते हैं। दोबारा कनेक्ट होने पर प्रोफ़ाइल में सिंक की समस्याएँ देखें।';
+
+  @override
+  String get helpBackup =>
+      'दुकान के डेटा की कॉपी सेव करने या बैकअप वापस लाने के लिए प्रोफ़ाइल में बैकअप और रिस्टोर खोलें।';
+
+  @override
+  String get planTrialStarted => 'आपका 14 दिन का प्रो ट्रायल शुरू हो गया है';
+
+  @override
+  String get planPaymentQuestion => 'क्या भुगतान पूरा हुआ?';
+
+  @override
+  String get planPaymentSubmitted => 'भुगतान की जानकारी भेज दी गई';
+
+  @override
+  String get planInvoiceUsage => 'इस महीने बनाए गए बिल';
+
+  @override
+  String get planStaffUsage => 'जोड़े गए स्टाफ़ सदस्य';
+
+  @override
+  String get planTrialOffer => '14 दिन के लिए प्रो मुफ़्त आज़माएँ';
+
+  @override
+  String get planProTrial => 'प्रो ट्रायल';
+
+  @override
+  String get planTrialEnded => 'आपका प्रो ट्रायल पूरा हो गया है।';
+
+  @override
+  String get okay => 'ठीक है';
+
+  @override
+  String planSwitchAction(String plan) {
+    return '$plan पर बदलें';
+  }
+
+  @override
+  String planSwitchSuccess(String plan) {
+    return '$plan प्लान चालू हो गया';
+  }
+
+  @override
+  String planPayViaUpi(String amount) {
+    return 'यूपीआई से $amount का भुगतान करें';
+  }
+
+  @override
+  String planPriceMonthly(String amount) {
+    return '$amount प्रति माह';
+  }
+
+  @override
+  String planTrialDays(int count) {
+    return 'बचे दिन: $count';
+  }
+
+  @override
+  String planInvoiceLimit(String limit) {
+    return 'प्रति माह बिल: $limit';
+  }
+
+  @override
+  String planStaffLimit(String limit) {
+    return 'अतिरिक्त स्टाफ़: $limit';
+  }
+
+  @override
+  String get planUnlimited => 'असीमित';
+
+  @override
+  String get planLoadFailed => 'प्लान नहीं खुल सके';
+
+  @override
+  String planPaymentConfirmBody(String amount, String plan) {
+    return 'अपने यूपीआई ऐप में $plan के लिए $amount का भुगतान पूरा होने की पुष्टि करें।';
+  }
+
+  @override
+  String planPaymentPending(String amount, String plan) {
+    return '$plan के लिए $amount के भुगतान की पुष्टि बाकी है।';
+  }
+
+  @override
+  String get planTrialOnce => 'हर दुकान एक बार प्रो ट्रायल ले सकती है।';
+
+  @override
+  String get planTrialBenefits =>
+      '14 दिन तक असीमित बिल, रिपोर्ट, एआई मैनेजर और अन्य प्रो सुविधाएँ इस्तेमाल करें।';
+
+  @override
+  String get planBasicNotice =>
+      'बेसिक प्लान में बिलों की मासिक सीमा है। प्रो में असीमित बिल और अतिरिक्त सुविधाएँ हैं।';
+
+  @override
+  String get planClaimRecorded =>
+      'आपके भुगतान का दावा दर्ज है। जाँच के दौरान ऐप इस्तेमाल कर सकते हैं।';
+
+  @override
+  String get planStaffUpgrade => 'स्टाफ़ प्रबंधन प्रो में उपलब्ध है।';
+
+  @override
+  String get planInvoiceLimitReached =>
+      'बिल की सीमा पूरी हुई। प्रो में असीमित बिल मिलते हैं।';
+
+  @override
+  String get planStaffLimitReached =>
+      'स्टाफ़ की सीमा पूरी हुई। और स्टाफ़ बुलाने के लिए प्लान अपग्रेड करें।';
+
+  @override
+  String planRenewalDate(String date) {
+    return 'नवीनीकरण या समाप्ति: $date';
+  }
+
+  @override
+  String get printerNoUsb =>
+      'कोई यूएसबी प्रिंटर नहीं मिला। ओटीजी केबल से जोड़ें।';
+
+  @override
+  String get printerSendingTest => 'जाँच प्रिंट भेजा जा रहा है…';
+
+  @override
+  String get printerDisconnectedNotice => 'प्रिंटर डिस्कनेक्ट हो गया।';
+
+  @override
+  String get printerConnected => 'कनेक्ट है';
+
+  @override
+  String get printerConnecting => 'कनेक्ट हो रहा है…';
+
+  @override
+  String get printerNotConnected => 'कनेक्ट नहीं है';
+
+  @override
+  String get printerConnectHint =>
+      'कोई प्रिंटर कनेक्ट नहीं है। ऊपर कनेक्शन चुनें।';
+
+  @override
+  String get printerPairedDevices => 'जोड़े गए ब्लूटूथ डिवाइस';
+
+  @override
+  String get printerNoBluetooth =>
+      'पहले सिस्टम की ब्लूटूथ सेटिंग में प्रिंटर जोड़ें।';
+
+  @override
+  String get printerConnectionFailed =>
+      'कनेक्ट नहीं हो सका। प्रिंटर की जाँच करें और फिर कोशिश करें।';
+
+  @override
+  String get printerTestSent => 'जाँच प्रिंट भेज दिया गया।';
+
+  @override
+  String get printerTestFailed => 'जाँच प्रिंट नहीं हुआ। कनेक्शन देखें।';
+
+  @override
+  String get phoneAlreadyRegistered =>
+      'यह फ़ोन नंबर पहले से दर्ज है। दूसरा नंबर आज़माएँ।';
+
+  @override
+  String get syncFinished => 'सिंक पूरा हुआ।';
+
+  @override
+  String get syncSomeNeedReview =>
+      'कुछ रिकॉर्ड पर अभी ध्यान देना है। सिंक की समस्याएँ देखें।';
+
+  @override
+  String get syncSignInAgain => 'सिंक जारी रखने के लिए फिर से साइन इन करें।';
+
+  @override
+  String get syncWaitingConnection =>
+      'बदलाव इस फ़ोन पर सेव हैं। कनेक्शन मिलने पर सिंक होंगे।';
+
+  @override
+  String get backupConfirmRestore => 'यह बैकअप रिस्टोर करें?';
+
+  @override
+  String get backupRestored => 'बैकअप रिस्टोर हो गया';
+
+  @override
+  String get backupExitApp => 'ऐप से बाहर निकलें';
+
+  @override
+  String get backupConfirmBody =>
+      'रिस्टोर करने पर मौजूदा सामान, ग्राहक, बिल और भुगतान चुने गए बैकअप से बदल जाएँगे। बैकअप के बाद के बदलाव मिट जाएँगे।';
+
+  @override
+  String get backupRestartHint =>
+      'रिस्टोर किया गया डेटा देखने के लिए वाणी बंद करके फिर खोलें।';
+
+  @override
+  String get backupSaveHint =>
+      'सामान, ग्राहकों, बिलों और भुगतानों की कॉपी इस ऐप के बाहर सेव करें।';
+
+  @override
+  String backupLastSaved(String date) {
+    return 'पिछला बैकअप: $date';
+  }
+
+  @override
+  String get backupRestoring => 'रिस्टोर हो रहा है…';
+
+  @override
+  String get membersLimitTitle => 'स्टाफ़ की सीमा पूरी हुई';
+
+  @override
+  String get membersNotNow => 'अभी नहीं';
+
+  @override
+  String get membersLimitBody => 'और स्टाफ़ बुलाने के लिए प्लान अपग्रेड करें।';
+
+  @override
+  String get inventoryBulkImport => 'एक साथ सामान आयात करें';
+
+  @override
+  String get inventoryBulkImportHint => 'स्प्रेडशीट से एक साथ कई सामान जोड़ें।';
+
+  @override
+  String get inventoryDownloadTemplate => 'टेम्पलेट डाउनलोड करें';
+
+  @override
+  String get inventoryTemplateHint => 'ज़रूरी कॉलम वाली एक्सेल शीट';
+
+  @override
+  String get inventoryUploadSheet => 'भरी हुई शीट अपलोड करें';
+
+  @override
+  String get inventoryUploadHint => 'जोड़ने से पहले जाँच करें';
+
+  @override
+  String get inventoryReviewImport => 'आयात की जाँच करें';
+
+  @override
+  String inventoryImportCount(int count) {
+    return '$count सामान आयात करें';
+  }
 }
