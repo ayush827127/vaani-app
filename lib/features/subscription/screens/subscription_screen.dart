@@ -1,5 +1,5 @@
 import '../../../core/utils/formatters.dart';
-import '../../../core/utils/network_error.dart';
+import '../../../core/utils/friendly_error.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,7 +40,6 @@ class SubscriptionScreen extends ConsumerStatefulWidget {
 class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
   bool _loading = true;
   String? _loadError;
-  String? _loadErrorDetail;
   List<Plan> _plans = [];
   List<PaymentClaim> _claims = [];
   UsageStat? _invoiceUsage;
@@ -62,7 +61,6 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     setState(() {
       _loading = true;
       _loadError = null;
-      _loadErrorDetail = null;
     });
     final repo = getIt<SubscriptionRepository>();
     try {
@@ -120,8 +118,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
         // UX-038: a not-linked account is a normal state, not a technical
         // fault — show a plain sentence and never the exception class name.
         final notLinked = e is NotLinkedToBackendException;
-        _loadError = notLinked ? context.l10n.errNotLinked : friendlyNetworkError(e);
-        _loadErrorDetail = notLinked ? null : technicalDetailForUi(e);
+        _loadError = notLinked ? context.l10n.errNotLinked : friendlyErrorMessage(context.l10n, e);
         _loading = false;
       });
     }
@@ -138,14 +135,14 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       await getIt<SubscriptionRepository>().switchToFreePlan(plan.id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Switched to ${plan.name}'),
+        content: Text(context.l10n.planSwitchSuccess(plan.name)),
         backgroundColor: AppColors.success,
       ));
       await _load();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(friendlyNetworkError(e)),
+        content: Text(friendlyErrorMessage(context.l10n, e)),
         backgroundColor: AppColors.error,
       ));
     } finally {
@@ -158,15 +155,15 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     try {
       await getIt<SubscriptionRepository>().startTrial();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Your 14-day Pro trial has started'),
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(context.l10n.planTrialStarted),
         backgroundColor: AppColors.success,
       ));
       await _load();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(friendlyNetworkError(e)),
+        content: Text(friendlyErrorMessage(context.l10n, e)),
         backgroundColor: AppColors.error,
       ));
     } finally {
@@ -204,20 +201,19 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: c.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Did the payment go through?', style: TextStyle(color: c.textPrimary)),
+        title: Text(context.l10n.planPaymentQuestion, style: TextStyle(color: c.textPrimary)),
         content: Text(
-          "Did you complete the ${AppFormatters.formatCurrency(plan.price)} payment for ${plan.name} "
-          'in your UPI app?',
+          context.l10n.planPaymentConfirmBody(AppFormatters.formatCurrency(plan.price), plan.name),
           style: TextStyle(color: c.textSecondary),
         ),
         actions: [
           OutlinedButton(
             onPressed: () => Navigator.pop(dialogCtx, false),
-            child: const Text('No, cancel'),
+            child: Text(context.l10n.cancel),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogCtx, true),
-            child: const Text('Yes, I paid'),
+            child: Text(context.l10n.planConfirmPaid),
           ),
         ],
       ),
@@ -236,10 +232,10 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
 
       try {
         await UpiPaymentService.launch(amount: plan.price, reference: reference);
-      } on UpiPaymentException catch (e) {
+      } on UpiPaymentException {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('$e'),
+          content: Text(context.l10n.errGeneric),
           backgroundColor: AppColors.error,
         ));
         return;
@@ -272,17 +268,15 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
         builder: (dialogCtx) => AlertDialog(
           backgroundColor: context.colors.surface,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text('Payment submitted', style: TextStyle(color: context.colors.textPrimary)),
+          title: Text(context.l10n.planPaymentSubmitted, style: TextStyle(color: context.colors.textPrimary)),
           content: Text(
-            "We've recorded your ${AppFormatters.formatCurrency(plan.price)} payment for ${plan.name}. "
-            "It'll be verified and activated shortly — usually within a few hours. "
-            'You can keep using the app in the meantime.',
+            context.l10n.planClaimRecorded,
             style: TextStyle(color: context.colors.textSecondary),
           ),
           actions: [
             ElevatedButton(
               onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('OK'),
+              child: Text(context.l10n.okay),
             ),
           ],
         ),
@@ -291,7 +285,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(friendlyNetworkError(e)),
+        content: Text(friendlyErrorMessage(context.l10n, e)),
         backgroundColor: AppColors.error,
       ));
     } finally {
@@ -307,15 +301,17 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Subscription', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(context.l10n.profileSectionSubscription, style: TextStyle(fontWeight: FontWeight.w600)),
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => context.pop(),
         ),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
+            tooltip: context.l10n.retryLabel,
             onPressed: _loading ? null : _refreshStatusOnly,
           ),
         ],
@@ -323,7 +319,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primaryLight))
           : _loadError != null
-              ? _ErrorState(message: _loadError!, detail: _loadErrorDetail, onRetry: _load)
+              ? _ErrorState(message: _loadError!, onRetry: _load)
               : RefreshIndicator(
                   onRefresh: _load,
                   color: AppColors.primaryLight,
@@ -342,7 +338,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                         _PendingClaimBanner(claim: pendingClaim),
                       ],
                       const SizedBox(height: 20),
-                      Text('Plans',
+                      Text(context.l10n.plansHeading,
                           style: TextStyle(
                               color: c.textPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 12),
@@ -358,8 +354,7 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
                       const SizedBox(height: 8),
                       Center(
                         child: Text(
-                          'Payments are verified manually after you pay via UPI — this can take '
-                          'a few hours. Your current plan keeps working until then.',
+                          context.l10n.planPaymentHint,
                           textAlign: TextAlign.center,
                           style: TextStyle(color: c.textDisabled, fontSize: 11),
                         ),
@@ -399,7 +394,10 @@ class _CurrentStatusCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Icon(Icons.workspace_premium_rounded, color: AppColors.primaryLight, size: 28),
               const SizedBox(width: 10),
@@ -407,7 +405,6 @@ class _CurrentStatusCard extends StatelessWidget {
                 status?.effectivePlanName ?? 'Basic',
                 style: TextStyle(color: c.textPrimary, fontSize: 20, fontWeight: FontWeight.bold),
               ),
-              const Spacer(),
               if (status?.shopStatus == 'SUSPENDED' || status?.shopStatus == 'CANCELLED')
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -423,33 +420,33 @@ class _CurrentStatusCard extends StatelessWidget {
           if (status?.endDate != null) ...[
             const SizedBox(height: 8),
             Text(
-              'Renews / expires: ${_formatDate(status!.endDate!)}',
+              context.l10n.planRenewalDate(_formatDate(status!.endDate!)),
               style: TextStyle(color: c.textSecondary, fontSize: 12),
             ),
           ],
           if (invoiceUsage != null && !invoiceUsage!.unlimited) ...[
             const SizedBox(height: 14),
             _UsageBar(
-              label: 'Invoices used this month',
+              label: context.l10n.planInvoiceUsage,
               usage: invoiceUsage!,
-              limitReachedMessage: 'Limit reached — upgrade for unlimited invoices.',
+              limitReachedMessage: context.l10n.planInvoiceLimitReached,
             ),
           ],
           if (staffUsage != null && !staffUsage!.unlimited && staffUsage!.limit == 0) ...[
             const SizedBox(height: 14),
             Text(
-              'Staff management is available on the Pro plan.',
+              context.l10n.planStaffUpgrade,
               style: TextStyle(color: c.textSecondary, fontSize: 12),
             ),
           ] else if (staffUsage != null && !staffUsage!.unlimited) ...[
             const SizedBox(height: 14),
             _UsageBar(
-              label: 'Staff members used',
+              label: context.l10n.planStaffUsage,
               usage: staffUsage!,
-              limitReachedMessage: 'Limit reached — upgrade to invite more staff.',
+              limitReachedMessage: context.l10n.planStaffLimitReached,
             ),
           ],
-          ..._trialSection(c),
+          ..._trialSection(context, c),
         ],
       ),
     );
@@ -459,7 +456,7 @@ class _CurrentStatusCard extends StatelessWidget {
   /// trial's countdown, or a just-expired trial's upsell — never more than
   /// one at once, and nothing at all for a shop that's already a paying
   /// Pro customer (trialUsed but no longer relevant to show).
-  List<Widget> _trialSection(AppSemanticColors c) {
+  List<Widget> _trialSection(BuildContext context, AppSemanticColors c) {
     final s = status;
     if (s == null) return const [];
 
@@ -476,22 +473,21 @@ class _CurrentStatusCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Try Pro Free for 14 Days',
+              Text(context.l10n.planTrialOffer,
                   style: TextStyle(color: c.textPrimary, fontSize: 15, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
               Text(
-                'Get unlimited invoices, Reports, AI Manager and all Pro features for 14 days.',
+                context.l10n.planTrialBenefits,
                 style: TextStyle(color: c.textSecondary, fontSize: 12.5),
               ),
               const SizedBox(height: 4),
               Text(
-                'This free Pro trial is available once per shop.',
+                context.l10n.planTrialOnce,
                 style: TextStyle(color: c.textHint, fontSize: 11),
               ),
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
-                height: 44,
                 child: ElevatedButton(
                   onPressed: startingTrial ? null : onStartTrial,
                   style: ElevatedButton.styleFrom(
@@ -505,7 +501,7 @@ class _CurrentStatusCard extends StatelessWidget {
                           height: 20,
                           child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                         )
-                      : const Text('Start 14-Day Free Trial'),
+                      : Text(context.l10n.planTryFree),
                 ),
               ),
             ],
@@ -524,13 +520,14 @@ class _CurrentStatusCard extends StatelessWidget {
             color: AppColors.primaryLight.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Row(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 4,
             children: [
               const Icon(Icons.hourglass_top_rounded, color: AppColors.primaryLight, size: 18),
               const SizedBox(width: 8),
-              Text('Pro Trial', style: TextStyle(color: c.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
-              const Spacer(),
-              Text('$daysRemaining day${daysRemaining == 1 ? '' : 's'} remaining',
+              Text(context.l10n.planProTrial, style: TextStyle(color: c.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
+              Text(context.l10n.planTrialDays(daysRemaining),
                   style: TextStyle(color: c.textSecondary, fontSize: 12.5)),
             ],
           ),
@@ -554,12 +551,11 @@ class _CurrentStatusCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Your Pro trial has ended.',
+              Text(context.l10n.planTrialEnded,
                   style: TextStyle(color: c.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(
-                "You're now on the Basic plan with a limited number of invoices per month. "
-                'Upgrade to Pro for unlimited invoices and premium features.',
+                context.l10n.planBasicNotice,
                 style: TextStyle(color: c.textSecondary, fontSize: 12),
               ),
             ],
@@ -650,8 +646,7 @@ class _PendingClaimBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'Payment of ${AppFormatters.formatCurrency(claim.amount)} for ${claim.planName} is awaiting '
-              'verification.',
+              context.l10n.planPaymentPending(AppFormatters.formatCurrency(claim.amount), claim.planName),
               style: TextStyle(color: c.textPrimary, fontSize: 12.5),
             ),
           ),
@@ -690,12 +685,14 @@ class _PlanCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 10,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(plan.name,
                   style: TextStyle(
                       color: c.textPrimary, fontSize: 17, fontWeight: FontWeight.bold)),
-              const SizedBox(width: 10),
               if (isCurrent)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -703,13 +700,12 @@ class _PlanCard extends StatelessWidget {
                     color: AppColors.primaryLight.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(6),
                   ),
-                  child: const Text('CURRENT PLAN',
+                  child: Text(context.l10n.planCurrent,
                       style: TextStyle(
                           color: AppColors.primaryLight, fontSize: 10, fontWeight: FontWeight.w700)),
                 ),
-              const Spacer(),
               Text(
-                plan.isFree ? 'Free' : '${AppFormatters.formatCurrency(plan.price)}/mo',
+                plan.isFree ? context.l10n.planFree : context.l10n.planPriceMonthly(AppFormatters.formatCurrency(plan.price)),
                 style: TextStyle(
                     color: AppColors.primaryLight, fontSize: 16, fontWeight: FontWeight.bold),
               ),
@@ -722,29 +718,41 @@ class _PlanCard extends StatelessWidget {
                   children: [
                     Icon(Icons.check_circle_rounded, size: 16, color: c.success),
                     const SizedBox(width: 8),
-                    Text(_moduleLabels[key] ?? key,
-                        style: TextStyle(color: c.textSecondary, fontSize: 13)),
+                    Expanded(child: Text(switch (key) {
+                      'billing' => context.l10n.newBill,
+                      'inventory' => context.l10n.item,
+                      'customers' => context.l10n.customers,
+                      'reports' => context.l10n.tabSales,
+                      'ai_manager' => context.l10n.aiManager,
+                      'printer' => context.l10n.printerManagement,
+                      'notifications' => context.l10n.notifications,
+                      _ => _moduleLabels[key] ?? key,
+                    }, style: TextStyle(color: c.textSecondary, fontSize: 13))),
                   ],
                 ),
               )),
           const SizedBox(height: 4),
-          Text(_limitLine('Invoices', plan.invoiceMonthlyLimit, 'per month'),
+          Text(context.l10n.planInvoiceLimit(plan.invoiceMonthlyLimit?.toString() ?? context.l10n.planUnlimited),
               style: TextStyle(color: c.textHint, fontSize: 11.5)),
-          Text(_limitLine('Staff members', plan.staffLimit, 'additional'),
+          Text(context.l10n.planStaffLimit(plan.staffLimit?.toString() ?? context.l10n.planUnlimited),
               style: TextStyle(color: c.textHint, fontSize: 11.5)),
           const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
-            height: 44,
             child: isCurrent
                 ? OutlinedButton(
                     onPressed: null,
                     style: OutlinedButton.styleFrom(
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    child: const Text('Current plan'),
+                    child: Text(context.l10n.planCurrent),
                   )
-                : ElevatedButton(
+                : plan.isFree
+                  ? TextButton(
+                      onPressed: busy ? null : onAction,
+                      child: Text(context.l10n.planSwitchAction(plan.name)),
+                    )
+                  : ElevatedButton(
                     onPressed: busy ? null : onAction,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryLight,
@@ -757,7 +765,7 @@ class _PlanCard extends StatelessWidget {
                             height: 20,
                             child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                           )
-                        : Text(plan.isFree ? 'Switch to ${plan.name}' : 'Pay ${AppFormatters.formatCurrency(plan.price)} via UPI'),
+                        : Text(context.l10n.planPayViaUpi(AppFormatters.formatCurrency(plan.price))),
                   ),
           ),
         ],
@@ -765,15 +773,12 @@ class _PlanCard extends StatelessWidget {
     );
   }
 
-  String _limitLine(String label, int? limit, String unit) =>
-      limit == null ? '$label: Unlimited' : '$label: $limit $unit';
 }
 
 class _ErrorState extends StatelessWidget {
   final String message;
-  final String? detail;
   final VoidCallback onRetry;
-  const _ErrorState({required this.message, this.detail, required this.onRetry});
+  const _ErrorState({required this.message, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
@@ -786,16 +791,10 @@ class _ErrorState extends StatelessWidget {
           children: [
             Icon(Icons.cloud_off_rounded, size: 48, color: c.textSecondary),
             const SizedBox(height: 12),
-            Text("Couldn't load plans", style: TextStyle(color: c.textPrimary, fontSize: 15)),
+            Text(context.l10n.planLoadFailed, style: TextStyle(color: c.textPrimary, fontSize: 15)),
             const SizedBox(height: 4),
             Text(message,
                 textAlign: TextAlign.center, style: TextStyle(color: c.textSecondary, fontSize: 12)),
-            if (detail != null) ...[
-              const SizedBox(height: 4),
-              Text(detail!,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: c.textHint, fontSize: 10.5)),
-            ],
             const SizedBox(height: 16),
             ElevatedButton(onPressed: onRetry, child: Text(context.l10n.retry)),
           ],

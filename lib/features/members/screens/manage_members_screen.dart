@@ -104,22 +104,22 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
       builder: (dialogCtx) => AlertDialog(
         backgroundColor: c.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Staff limit reached', style: TextStyle(color: c.textPrimary)),
+        title: Text(context.l10n.membersLimitTitle, style: TextStyle(color: c.textPrimary)),
         content: Text(
-          'Your current plan does not allow any more staff members. Upgrade to invite your team.',
+          context.l10n.membersLimitBody,
           style: TextStyle(color: c.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogCtx),
-            child: Text('Not now', style: TextStyle(color: c.textSecondary)),
+            child: Text(context.l10n.membersNotNow, style: TextStyle(color: c.textSecondary)),
           ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(dialogCtx);
               context.push('/profile/subscription');
             },
-            child: const Text('Upgrade'),
+            child: Text(context.l10n.upgradePlan),
           ),
         ],
       ),
@@ -340,7 +340,7 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(l10n.manageMembers)),
       floatingActionButton: _hasSession && !_loading
-          ? FloatingActionButton(onPressed: _invite, child: const Icon(Icons.person_add_rounded))
+          ? FloatingActionButton(tooltip: l10n.inviteMember, onPressed: _invite, child: const Icon(Icons.person_add_rounded))
           : null,
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -378,9 +378,23 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
                           if (index == _members.length) {
                             return Padding(
                               padding: const EdgeInsets.only(top: 16),
-                              child: TextButton(
-                                onPressed: _leaveShop,
-                                child: Text(l10n.leaveThisBusiness, style: TextStyle(color: c.danger)),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (_members.isEmpty) ...[
+                                    Text(l10n.membersEmpty, textAlign: TextAlign.center),
+                                    const SizedBox(height: 12),
+                                    FilledButton.icon(
+                                      onPressed: _invite,
+                                      icon: const Icon(Icons.person_add),
+                                      label: Text(l10n.inviteMember),
+                                    ),
+                                  ],
+                                  TextButton(
+                                    onPressed: _leaveShop,
+                                    child: Text(l10n.leaveThisBusiness, style: TextStyle(color: c.danger)),
+                                  ),
+                                ],
                               ),
                             );
                           }
@@ -390,8 +404,19 @@ class _ManageMembersScreenState extends State<ManageMembersScreen> {
                             margin: const EdgeInsets.only(bottom: 8),
                             child: ListTile(
                               title: Text(member.name, style: TextStyle(color: c.textPrimary)),
-                              subtitle: Text(member.phone, style: TextStyle(color: c.textSecondary)),
-                              trailing: Chip(label: Text(member.role)),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(member.phone),
+                                  Text(switch (member.role.toLowerCase()) {
+                                    'owner' => l10n.memberOwner,
+                                    'manager' => l10n.memberManager,
+                                    'cashier' => l10n.memberCashier,
+                                    _ => member.role,
+                                  }),
+                                ],
+                              ),
+                              trailing: const Icon(Icons.more_vert),
                               onTap: () => _openMemberActions(member),
                             ),
                           );
