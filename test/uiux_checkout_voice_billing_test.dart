@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,8 @@ import 'package:vaani/core/db/database_helper.dart';
 import 'package:vaani/core/di/injector.dart';
 import 'package:vaani/core/theme/app_theme.dart';
 import 'package:vaani/features/billing/screens/billing_screen.dart';
+import 'package:vaani/features/billing/screens/invoice_preview_screen.dart';
+import 'package:vaani/features/billing/services/invoice_print_service.dart';
 import 'package:vaani/features/billing/services/voice_action_parser.dart';
 import 'package:vaani/features/billing/utils/checkout_math.dart';
 import 'package:vaani/features/billing/utils/checkout_settings.dart';
@@ -392,6 +395,9 @@ void main() {
       if (getIt.isRegistered<CustomerRepository>()) getIt.unregister<CustomerRepository>();
       getIt.registerSingleton<InvoiceRepository>(invoices);
       getIt.registerSingleton<CustomerRepository>(customers);
+      if (!getIt.isRegistered<ShopRepository>()) {
+        getIt.registerSingleton<ShopRepository>(ShopRepository());
+      }
       // The checkout reads the cached subscription status (offline, fail-open).
       if (getIt.isRegistered<SubscriptionRepository>()) getIt.unregister<SubscriptionRepository>();
       getIt.registerSingleton<SubscriptionRepository>(
@@ -407,7 +413,8 @@ void main() {
         bool dark = false,
         String lang = 'en',
         double scale = 1.0,
-        double w = 360}) async {
+        double w = 360,
+        _FakeInvoicePrinter? printer}) async {
       setScreen(tester, w: w);
       final cart = [CartItem(item: riceItem(), quantity: qty)];
       final total = 100.0 * qty;
@@ -440,11 +447,17 @@ void main() {
           path: '/billing/invoice',
           builder: (context, s) {
             invoiceExtras.add(s.extra);
+            if (printer != null) {
+              return InvoicePreviewScreen(invoiceData: s.extra as Map<String, dynamic>);
+            }
             return const Scaffold(body: Text('invoice screen'));
           },
         ),
       ]);
       await tester.pumpWidget(ProviderScope(
+        overrides: [
+          if (printer != null) invoicePrintServiceProvider.overrideWithValue(printer),
+        ],
         child: MaterialApp.router(
           routerConfig: router,
           theme: AppTheme.lightTheme.copyWith(textTheme: AppTheme.lightTheme.textTheme.apply(fontFamily: 'NotoSansTest')),
@@ -547,6 +560,40 @@ void main() {
       expect((invoiceExtras.single as Map)['invoiceNumber'], rows.first['invoice_number']);
     });
 
+    testWidgets('saved sale survives cancelled and failed printing, then retries once',
+        (tester) async {
+      final printer = _FakeInvoicePrinter();
+      await CheckoutSettings.setPayAndPrintEnabled(true);
+      await openSheet(tester, printer: printer);
+      await settle(tester);
+      await tapV(tester, find.text('Pay & Print'));
+      await settle(tester);
+      expect(printer.jobs, hasLength(1));
+      expect((await tester.runAsync(invoiceRows))!, hasLength(1));
+
+      await tester.tap(find.text('Print'));
+      await tester.pump();
+      expect(printer.jobs, hasLength(1));
+      printer.jobs[0].complete(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Print pending'), findsOneWidget);
+
+      await tester.tap(find.text('Print'));
+      await tester.pump();
+      expect(printer.jobs, hasLength(2));
+      printer.jobs[1].completeError(StateError('printer unavailable'));
+      await tester.pumpAndSettle();
+      expect(find.text('Print pending'), findsOneWidget);
+
+      await tester.tap(find.text('Print'));
+      await tester.pump();
+      expect(printer.jobs, hasLength(3));
+      printer.jobs[2].complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Print pending'), findsNothing);
+      expect((await tester.runAsync(invoiceRows))!, hasLength(1));
+    });
+
     testWidgets('registered customer, partial payment: balance goes to outstanding', (tester) async {
       final now = DateTime.now();
       final id = (await tester.runAsync(() => customers.insertCustomer(Customer(
@@ -609,4 +656,16 @@ void main() {
     expect(hi.printPendingTitle, isNot(en.printPendingTitle));
     expect(hi.cashChangeDue('₹1'), isNot(en.cashChangeDue('₹1')));
   });
+}
+
+class _FakeInvoicePrinter extends InvoicePrintService {
+  final jobs = <Completer<bool>>[];
+
+  @override
+  Future<bool> printPdf(Uint8List bytes) {
+    expect(bytes, isNotEmpty);
+    final job = Completer<bool>();
+    jobs.add(job);
+    return job.future;
+  }
 }

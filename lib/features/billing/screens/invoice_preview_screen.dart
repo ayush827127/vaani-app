@@ -1,11 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -24,6 +22,7 @@ import '../../../shared/models/shop.dart';
 import '../../../l10n/l10n_extensions.dart';
 import '../../printer/providers/printer_provider.dart';
 import '../services/invoice_pdf_helper.dart';
+import '../services/invoice_print_service.dart';
 
 class InvoicePreviewScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? invoiceData;
@@ -40,6 +39,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
   // failed/cancelled print only leaves a retryable "Print pending" notice.
   bool _printPending = false;
   bool _printAttempted = false;
+  bool _printing = false;
   bool _busy = false;
   Shop? _shop;
   String _invoiceNumber = '';
@@ -108,17 +108,20 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
 
   /// Never throws: any printing failure is reported as "not printed" only.
   Future<bool> _printSafely() async {
+    _printing = true;
     try {
       return await _printInvoice();
     } catch (e) {
       debugPrint('[Invoice] print failed: $e');
       return false;
+    } finally {
+      _printing = false;
     }
   }
 
   Future<void> _retryPrint() async {
-    final ok = await _printSafely();
-    if (mounted) setState(() => _printPending = !ok);
+    if (_printing) return;
+    await _runPrintAfterSave();
   }
 
   // Cached PDF — generated once, reused by Share, Download and Print.
@@ -236,7 +239,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
       _snack(context.l10n.printPendingTitle);
     }
     final bytes = await _pdfBytes();
-    return Printing.layoutPdf(onLayout: (_) async => bytes);
+    return ref.read(invoicePrintServiceProvider).printPdf(bytes);
   }
 
   String get _safeFileName =>
@@ -698,7 +701,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
         title: Text(l10n.invoicePreview),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
-          onPressed: () => context.pop(),
+          onPressed: () => Navigator.of(context).maybePop(),
         ),
       ),
       body: Column(
