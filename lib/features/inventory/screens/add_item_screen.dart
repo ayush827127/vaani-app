@@ -41,6 +41,7 @@ class AddItemScreen extends StatefulWidget {
 
 class _AddItemScreenState extends State<AddItemScreen> {
   final _formKey = GlobalKey<FormState>();
+  bool _showFullForm = false;
   final _nameCtrl = TextEditingController();
   final _skuCtrl = TextEditingController();
   final _barcodeCtrl = TextEditingController();
@@ -134,7 +135,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
       debugPrint('[AddItemScreen] failed to load item ${widget.itemId}: $e\n$st');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(context.l10n.errorGeneric('$e')),
+        content: Text(context.l10n.errGeneric),
         backgroundColor: context.colors.danger,
       ));
     }
@@ -390,7 +391,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(context.l10n.errorGeneric('$e')),
+        content: Text(context.l10n.errGeneric),
         backgroundColor: context.colors.danger,
       ));
       return;
@@ -459,17 +460,51 @@ class _AddItemScreenState extends State<AddItemScreen> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l10n = context.l10n;
+    final quickAdd = !_isEditing && !_showFullForm;
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? l10n.editItem : l10n.addItem),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => context.pop(),
         ),
       ),
       body: Form(
         key: _formKey,
-        child: Column(
+        child: quickAdd
+            ? ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  _buildField(l10n.itemName, _nameCtrl,
+                    validator: (value) => value?.trim().isNotEmpty == true
+                        ? null : l10n.itemNameRequiredError),
+                  _buildField(l10n.sellingPriceCurrency, _priceCtrl,
+                    type: const TextInputType.numberWithOptions(decimal: true),
+                    validator: (value) {
+                      final price = double.tryParse(value ?? '');
+                      return price != null && price.isFinite && price > 0
+                          ? null : l10n.sellingPriceInvalidError;
+                    }),
+                  if (_inventoryEnabled)
+                    _buildField(l10n.initialStockLabel, _stockCtrl,
+                      type: TextInputType.number,
+                      validator: (value) {
+                        final quantity = int.tryParse(value ?? '');
+                        return quantity != null && quantity < 0
+                            ? l10n.initialStockNegativeError : null;
+                      }),
+                  FilledButton(
+                    onPressed: _isLoading ? null : _save,
+                    child: Text(l10n.saveItem),
+                  ),
+                  TextButton(
+                    onPressed: _isLoading ? null : () => setState(() => _showFullForm = true),
+                    child: Text(l10n.moreOptionsLabel),
+                  ),
+                ],
+              )
+            : Column(
           children: [
             _buildStepIndicator(c, l10n),
             Expanded(
@@ -619,7 +654,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
         _buildCategoryField(c, l10n),
         const SizedBox(height: 16),
         _buildField(l10n.descriptionLabel, _descriptionCtrl,
-            hint: 'e.g. 1kg pack, imported, 500ml glass bottle', maxLines: 3),
+            maxLines: 3),
         const SizedBox(height: 4),
         Text(l10n.priceInformationLabel,
             style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
@@ -690,8 +725,9 @@ class _AddItemScreenState extends State<AddItemScreen> {
           _buildField(l10n.mrpCurrency, _mrpCtrl,
               type: const TextInputType.numberWithOptions(decimal: true)),
           Divider(height: 20, color: c.divider),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
             children: [
               _calcStat(c, l10n.profit, AppFormatters.formatCurrency(profit), profit >= 0 ? c.success : c.danger),
               _calcStat(c, l10n.profitMargin, '${margin.toStringAsFixed(1)}%', margin >= 20 ? c.success : c.warning),
@@ -1047,12 +1083,14 @@ class _AddItemScreenState extends State<AddItemScreen> {
               color: selected ? AppColors.primaryLight : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
               children: [
                 Icon(icon, size: 16, color: selected ? Colors.white : c.textSecondary),
-                const SizedBox(width: 6),
                 Text(label,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,

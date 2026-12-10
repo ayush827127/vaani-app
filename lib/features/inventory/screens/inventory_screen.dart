@@ -169,6 +169,7 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
   Widget build(BuildContext context) {
     return Scaffold(
       floatingActionButton: FloatingActionButton(
+        tooltip: context.l10n.addItem,
         onPressed: () =>
             context.push('/inventory/add').then((_) => _loadItems()),
         backgroundColor: AppColors.primaryLight,
@@ -200,6 +201,9 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
                               onTap: () => context
                                   .push(
                                       '/inventory/item/${_filtered[i].id}')
+                                  .then((_) => _loadItems()),
+                              onEdit: () => context
+                                  .push('/inventory/add', extra: _filtered[i].id)
                                   .then((_) => _loadItems()),
                               onDelete: () => _confirmDelete(_filtered[i]),
                             ),
@@ -312,33 +316,14 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
 
     // No categories yet — show empty state row
     if (_categories.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: GestureDetector(
-          onTap: _showCreateCategoryDialog,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                  color: AppColors.primaryLight.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.add_rounded,
-                    color: AppColors.primaryLight, size: 16),
-                const SizedBox(width: 6),
-                Text(
-                  '${l10n.categoryNotFound}. ${l10n.createCategory}',
-                  style: const TextStyle(
-                      color: AppColors.primaryLight,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextButton.icon(
+            onPressed: _showCreateCategoryDialog,
+            icon: const Icon(Icons.add),
+            label: Text(l10n.createCategory),
           ),
         ),
       );
@@ -682,7 +667,7 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
       debugPrint('[InventoryScreen] delete failed for item $itemId: $e\n$st');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.errorGeneric('$e')), backgroundColor: c.danger),
+        SnackBar(content: Text(l10n.errGeneric), backgroundColor: c.danger),
       );
     } finally {
       if (mounted) setState(() => _deletingIds.remove(itemId));
@@ -858,11 +843,13 @@ class _ItemCard extends StatelessWidget {
   final Item item;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final VoidCallback onEdit;
 
   const _ItemCard(
       {required this.item,
       required this.onTap,
-      required this.onDelete});
+      required this.onDelete,
+      required this.onEdit});
 
   Color _stockColor(AppSemanticColors c) {
     if (item.stockQuantity == 0) return c.danger;
@@ -931,11 +918,12 @@ class _ItemCard extends StatelessWidget {
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+
                   ),
                   const SizedBox(height: 5),
-                  Row(
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
                       if (item.category != null) ...[
                         Container(
@@ -953,7 +941,7 @@ class _ItemCard extends StatelessWidget {
                                 fontWeight: FontWeight.w500),
                           ),
                         ),
-                        const SizedBox(width: 6),
+
                       ],
                       Text(
                         AppFormatters.formatCurrency(item.sellingPrice),
@@ -964,7 +952,7 @@ class _ItemCard extends StatelessWidget {
                         ),
                       ),
                       if (item.costPrice > 0) ...[
-                        const SizedBox(width: 6),
+
                         Text(
                           l10n.marginPercent(_margin.toStringAsFixed(0)),
                           style: TextStyle(
@@ -973,61 +961,25 @@ class _ItemCard extends StatelessWidget {
                       ],
                     ],
                   ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(item.inventoryEnabled ? _stockLabel(l10n) : l10n.itemTypeService,
+                          style: TextStyle(color: item.inventoryEnabled ? stockColor : c.textSecondary, fontSize: 13)),
+                      if (item.inventoryEnabled)
+                        Text(l10n.qtyLabel('${item.stockQuantity}'),
+                            style: TextStyle(color: c.textSecondary, fontSize: 13)),
+                    ],
+                  ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            // Right: stock status dot + qty label — a service has neither
-            // (it never carries stock), so it gets a plain type chip instead
-            // of a meaningless "Out"/"Qty: 0".
-            if (item.inventoryEnabled)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                            color: stockColor, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _stockLabel(l10n),
-                        style: TextStyle(
-                            color: stockColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    l10n.qtyLabel('${item.stockQuantity}'),
-                    style: TextStyle(
-                        color: c.textHint, fontSize: 12),
-                  ),
-                ],
-              )
-            else
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  l10n.itemTypeService,
-                  style: const TextStyle(
-                      color: AppColors.primaryLight,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600),
-                ),
-              ),
             // Three-dot overflow menu
             PopupMenuButton<String>(
+              tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
               icon: Icon(Icons.more_vert_rounded,
                   color: c.textHint, size: 20),
               color: c.surface,
@@ -1037,6 +989,7 @@ class _ItemCard extends StatelessWidget {
                   side: BorderSide(color: c.surfaceBorder)),
               onSelected: (v) {
                 if (v == 'view') onTap();
+                if (v == 'edit') onEdit();
                 if (v == 'delete') onDelete();
               },
               itemBuilder: (_) => [
@@ -1050,6 +1003,10 @@ class _ItemCard extends StatelessWidget {
                         style:
                             TextStyle(color: c.textPrimary, fontSize: 13)),
                   ]),
+                ),
+                PopupMenuItem(
+                  value: 'edit',
+                  child: Text(l10n.editItem),
                 ),
                 PopupMenuItem(
                   value: 'delete',

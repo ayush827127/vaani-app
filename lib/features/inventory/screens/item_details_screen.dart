@@ -361,7 +361,7 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
                                     if (bsCtx.mounted) {
                                       setSheetState(() => isSaving = false);
                                       ScaffoldMessenger.of(bsCtx).showSnackBar(SnackBar(
-                                        content: Text(l10n.errorGeneric('$e')),
+                                        content: Text(l10n.errGeneric),
                                         backgroundColor: c.danger,
                                       ));
                                     }
@@ -452,7 +452,7 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
       debugPrint('[ItemDetailsScreen] delete failed for item ${widget.itemId}: $e\n$st');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.errorGeneric('$e')), backgroundColor: c.danger),
+        SnackBar(content: Text(l10n.errGeneric), backgroundColor: c.danger),
       );
     } finally {
       if (mounted) setState(() => _isDeleting = false);
@@ -618,14 +618,15 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
               delegate: _TabBarDelegate(
                 TabBar(
                   controller: _tabController,
-                  isScrollable: false,
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
                   indicatorColor: AppColors.primaryLight,
                   indicatorWeight: 2.5,
                   labelColor: AppColors.primaryLight,
                   unselectedLabelColor: c.textSecondary,
                   labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                   unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                  tabs: [for (final label in tabLabels) Tab(text: label, height: 52)],
+                  tabs: [for (final label in tabLabels) Tab(text: label, height: MediaQuery.textScalerOf(context).scale(34).clamp(52.0, 80.0).toDouble())],
                 ),
                 backgroundColor: c.surface,
                 borderColor: c.divider,
@@ -755,31 +756,28 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: c.surfaceBorder),
       ),
-      child: Row(
-        children: [
-          Expanded(
-              child: _PricingStat(
-                  value: AppFormatters.formatCurrency(p.sellingPrice), label: l10n.sellingPrice, c: c)),
-          _pricingDivider(c),
-          Expanded(
-              child:
-                  _PricingStat(value: AppFormatters.formatCurrency(p.costPrice), label: l10n.costPrice, c: c)),
-          _pricingDivider(c),
-          Expanded(
-              child: _PricingStat(
-                  value: '${margin.toStringAsFixed(1)}%',
-                  label: l10n.profitMargin,
-                  c: c,
-                  color: margin >= 20 ? c.success : c.warning)),
-          _pricingDivider(c),
-          Expanded(
-              child: _PricingStat(value: '${p.gstRate.toInt()}%', label: l10n.gstRate, c: c)),
-        ],
-      ),
+      child: LayoutBuilder(builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+        final columns = constraints.maxWidth >= 560 && !largeText ? 4 : 2;
+        return Wrap(
+          runSpacing: 12,
+          children: [
+            for (final stat in [
+              _PricingStat(value: AppFormatters.formatCurrency(p.sellingPrice),
+                  label: l10n.sellingPrice, c: c),
+              _PricingStat(value: AppFormatters.formatCurrency(p.costPrice),
+                  label: l10n.costPrice, c: c),
+              _PricingStat(value: '${margin.toStringAsFixed(1)}%',
+                  label: l10n.profitMargin, c: c,
+                  color: margin >= 20 ? c.success : c.warning),
+              _PricingStat(value: '${p.gstRate.toInt()}%', label: l10n.gstRate, c: c),
+            ])
+              SizedBox(width: constraints.maxWidth / columns, child: stat),
+          ],
+        );
+      }),
     );
   }
-
-  Widget _pricingDivider(AppSemanticColors c) => Container(width: 1, height: 30, color: c.divider);
 
   Widget _buildCurrentStock(
       AppSemanticColors c, AppLocalizations l10n, Item p, String stockLabel, Color stockColor, double stockRatio) {
@@ -905,7 +903,7 @@ class _PricingStat extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis),
         const SizedBox(height: 3),
-        Text(label, style: TextStyle(color: c.textHint, fontSize: 10.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+        Text(label, style: TextStyle(color: c.textHint, fontSize: 12), textAlign: TextAlign.center),
       ],
     );
   }
