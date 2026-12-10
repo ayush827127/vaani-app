@@ -18,26 +18,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _OnboardingSlide(
       icon: Icons.mic_rounded,
       title: l10n.onboardTitle1,
-      subtitle: l10n.onboardSubtitle1,
-      color: const Color(0xFF7C3AED),
-    ),
-    _OnboardingSlide(
-      icon: Icons.inventory_2_rounded,
-      title: l10n.onboardTitle2,
-      subtitle: l10n.onboardSubtitle2,
-      color: const Color(0xFF0EA5E9),
-    ),
-    _OnboardingSlide(
-      icon: Icons.bar_chart_rounded,
-      title: l10n.onboardTitle3,
-      subtitle: l10n.onboardSubtitle3,
-      color: const Color(0xFF16A34A),
+      subtitle: '${l10n.onboardSubtitle1}\n\n${l10n.onboardSubtitle2}',
+      color: AppColors.primaryLight,
     ),
     _OnboardingSlide(
       icon: Icons.wifi_off_rounded,
       title: l10n.onboardTitle4,
-      subtitle: l10n.onboardSubtitle4,
-      color: const Color(0xFFEA580C),
+      subtitle: '${l10n.onboardSubtitle3}\n\n${l10n.onboardSubtitle4}',
+      color: AppColors.primaryLight,
     ),
   ];
 
@@ -61,7 +49,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final slides = _slides(l10n);
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.splashGradient),
+        color: context.colors.surface,
         child: SafeArea(
           child: Column(
             children: [
@@ -69,7 +57,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 alignment: Alignment.topRight,
                 child: TextButton(
                   onPressed: () => context.go('/login'),
-                  child: Text(l10n.skip, style: const TextStyle(color: Colors.white60)),
+                  child: Text(l10n.skip),
                 ),
               ),
               Expanded(
@@ -81,7 +69,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 child: Column(
                   children: [
                     Row(
@@ -94,13 +82,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           width: _currentPage == i ? 24 : 8,
                           height: 8,
                           decoration: BoxDecoration(
-                            color: _currentPage == i ? AppColors.primaryLight : Colors.white24,
+                            color: _currentPage == i ? context.colors.brand : context.colors.divider,
                             borderRadius: BorderRadius.circular(4),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 12),
                     ElevatedButton(
                       onPressed: () => _next(slides.length),
                       child: Text(_currentPage == slides.length - 1 ? l10n.getStarted : l10n.next),
@@ -131,39 +119,34 @@ class _OnboardingSlide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 140,
-            height: 140,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.15),
-              shape: BoxShape.circle,
-              border: Border.all(color: color.withOpacity(0.4), width: 2),
+    final c = context.colors;
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: (constraints.maxHeight - 24).clamp(0.0, double.infinity).toDouble()),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 36,
+                    backgroundColor: color.withValues(alpha: 0.12),
+                    child: Icon(icon, size: 38, color: c.brand),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(title, textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 12),
+                  Text(subtitle, textAlign: TextAlign.center,
+                      style: TextStyle(color: c.textSecondary, fontSize: 16, height: 1.5)),
+                ],
+              ),
             ),
-            child: Icon(icon, size: 70, color: color),
           ),
-          const SizedBox(height: 48),
-          Text(
-            title,
-            style: const TextStyle(
-              fontFamily: 'Poppins',
-              fontSize: 28,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            subtitle,
-            style: const TextStyle(fontSize: 16, color: Colors.white70, height: 1.5),
-            textAlign: TextAlign.center,
-          ),
-        ],
+        ),
       ),
     );
   }

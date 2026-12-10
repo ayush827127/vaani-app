@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/constants.dart';
-import '../../../core/utils/network_error.dart';
+import '../../../core/utils/friendly_error.dart';
 import '../../../core/services/backend_warmup.dart';
 import '../../../core/di/injector.dart';
 import '../../../shared/models/shop.dart';
@@ -123,29 +123,10 @@ class _LoginScreenState extends State<LoginScreen> {
     _autoSubmitIfComplete();
   }
 
-  /// Shows the friendly message plus the raw exception type/text in smaller
-  /// print underneath — temporary extra visibility while tracking down a
-  /// real connectivity failure that isn't just the backend's free-tier host
-  /// waking up (see [technicalErrorDetail]).
-  void _showNetworkError(Object e, {String Function(String)? wrap}) {
-    final friendly =
-        wrap != null ? wrap(friendlyNetworkError(e)) : friendlyNetworkError(e);
+  void _showNetworkError(Object error, {String Function(String)? wrap}) {
+    final message = friendlyErrorMessage(context.l10n, error);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(friendly),
-            if (technicalDetailForUi(e) case final detail?) ...[
-              const SizedBox(height: 4),
-              Text(detail, style: const TextStyle(fontSize: 11, color: Colors.white70)),
-            ],
-          ],
-        ),
-        backgroundColor: AppColors.error,
-        duration: const Duration(seconds: 8),
-      ),
+      SnackBar(content: Text(wrap?.call(message) ?? message)),
     );
   }
 
@@ -269,26 +250,9 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _isLoading = false);
         if (!syncResult.success) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    "Signed in — couldn't reach the server to pull your shop data yet, will retry automatically.",
-                  ),
-                  if (syncResult.error != null)
-                    if (technicalDetailForUi(syncResult.error!, frame: syncResult.errorDetail) case final detail?) ...[
-                      const SizedBox(height: 4),
-                      Text(detail, style: const TextStyle(fontSize: 11)),
-                    ],
-                ],
-              ),
-              backgroundColor: AppColors.error,
-            ),
+            SnackBar(content: Text(l10n.loginSyncPending)),
           );
-        }
-        context.go('/home');
+        }        context.go('/home');
       } else {
         // Backend confirmed: no legacy shop exists for this phone anywhere.
         // Before assuming "genuinely new, go create a shop", best-effort
@@ -362,9 +326,10 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final c = context.colors;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.splashGradient),
+        color: c.surface,
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) => SingleChildScrollView(
@@ -377,7 +342,7 @@ class _LoginScreenState extends State<LoginScreen> {
               // normally once the OTP fields push content past minHeight.
               child: ConstrainedBox(
                 constraints:
-                    BoxConstraints(minHeight: constraints.maxHeight - 48),
+                    BoxConstraints(minHeight: (constraints.maxHeight - 48).clamp(0.0, double.infinity).toDouble()),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -388,18 +353,18 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 24),
                     Text(
                       l10n.welcomeBack,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: c.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       _otpSent ? l10n.enterOtpSentHint : l10n.signInHint,
                       style:
-                          const TextStyle(color: Colors.white60, fontSize: 14),
+                          TextStyle(color: c.textSecondary, fontSize: 14),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 40),
@@ -410,30 +375,30 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Text(
                             l10n.mobileNumber,
-                            style: const TextStyle(
-                                color: Colors.white70,
+                            style: TextStyle(
+                                color: c.textSecondary,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500),
                           ),
                           const SizedBox(height: 8),
                           Container(
                             decoration: BoxDecoration(
-                              color: AppColors.surfaceVariantDark,
+                              color: c.surfaceAlt,
                               borderRadius: BorderRadius.circular(12),
                               border:
-                                  Border.all(color: const Color(0xFF3D3B6E)),
+                                  Border.all(color: c.inputBorder),
                             ),
                             child: Row(
                               children: [
                                 Container(
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 14, vertical: 16),
-                                  decoration: const BoxDecoration(
+                                  decoration: BoxDecoration(
                                     border: Border(
                                         right: BorderSide(
-                                            color: Color(0xFF3D3B6E))),
+                                            color: c.inputBorder)),
                                   ),
-                                  child: const Text(
+                                  child: Text(
                                     '+91',
                                     style: TextStyle(
                                         color: Colors.white,
@@ -452,14 +417,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ],
                                     style: TextStyle(
                                       color: _otpSent
-                                          ? Colors.white54
-                                          : Colors.white,
+                                          ? c.textSecondary
+                                          : c.textPrimary,
                                       fontSize: 16,
                                     ),
                                     decoration: InputDecoration(
                                       hintText: l10n.enter10DigitNumber,
-                                      hintStyle: const TextStyle(
-                                          color: Colors.white38),
+                                      hintStyle: TextStyle(
+                                          color: c.textSecondary),
                                       filled: false,
                                       border: InputBorder.none,
                                       enabledBorder: InputBorder.none,
@@ -510,8 +475,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 28),
                             Text(
                               l10n.enterOtp,
-                              style: const TextStyle(
-                                  color: Colors.white70,
+                              style: TextStyle(
+                                  color: c.textSecondary,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500),
                             ),
@@ -527,10 +492,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                         right: i == 5 ? 0 : 5,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.surfaceVariantDark,
+                                        color: c.surfaceAlt,
                                         borderRadius: BorderRadius.circular(12),
                                         border: Border.all(
-                                            color: const Color(0xFF4D4B82),
+                                            color: c.inputBorder,
                                             width: 1.5),
                                       ),
                                       child: TextField(
@@ -551,13 +516,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                         inputFormatters: [
                                           FilteringTextInputFormatter.digitsOnly
                                         ],
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 24,
                                           fontWeight: FontWeight.bold,
-                                          color: Colors.white,
+                                          color: c.textPrimary,
                                           height: 1,
                                         ),
-                                        decoration: const InputDecoration(
+                                        decoration: InputDecoration(
+                                          semanticCounterText: l10n.loginOtpDigit(i + 1),
                                           counterText: '',
                                           filled: false,
                                           border: InputBorder.none,
@@ -581,8 +547,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: _resendTimer > 0
                                   ? Text(
                                       l10n.resendOtpIn('$_resendTimer'),
-                                      style: const TextStyle(
-                                          color: Colors.white38, fontSize: 13),
+                                      style: TextStyle(
+                                          color: c.textSecondary, fontSize: 13),
                                     )
                                   : TextButton(
                                       onPressed: _sendOtp,
@@ -634,10 +600,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
                           if (_isLoading || _isSendingOtp) ...[
                             const SizedBox(height: 10),
-                            const SizedBox(
+                            SizedBox(
                               width: double.infinity,
                               child: Text(
-                                "Connecting… this can take up to a minute if the server was asleep.",
+                                l10n.loginConnecting,
                                 style: TextStyle(
                                     color: Colors.white38, fontSize: 12),
                                 textAlign: TextAlign.center,
@@ -651,7 +617,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text(
                       l10n.termsPrivacyNotice,
                       style:
-                          const TextStyle(color: Colors.white24, fontSize: 11),
+                          TextStyle(color: c.textSecondary, fontSize: 11),
                       textAlign: TextAlign.center,
                     ),
                   ],

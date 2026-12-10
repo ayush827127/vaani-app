@@ -62,8 +62,8 @@ class _ShopSetupScreenState extends State<ShopSetupScreen> {
     setState(() => _isLoading = false);
     if (!syncResult.success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Shop saved — couldn't reach the server yet, will sync automatically."),
+        SnackBar(
+          content: Text(context.l10n.syncWaitingConnection),
         ),
       );
     }
@@ -82,9 +82,10 @@ class _ShopSetupScreenState extends State<ShopSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final c = context.colors;
     return Scaffold(
       body: Container(
-        decoration: const BoxDecoration(gradient: AppColors.splashGradient),
+        color: c.surface,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
@@ -94,16 +95,16 @@ class _ShopSetupScreenState extends State<ShopSetupScreen> {
                 const SizedBox(height: 24),
                 Text(
                   l10n.setupYourShop,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Text(
                   l10n.enterShopDetailsHint,
-                  style: const TextStyle(color: Colors.white60, fontSize: 14),
+                  style: TextStyle(color: context.colors.textSecondary, fontSize: 14),
                 ),
                 const SizedBox(height: 32),
                 // Shop logo placeholder
@@ -112,7 +113,7 @@ class _ShopSetupScreenState extends State<ShopSetupScreen> {
                     width: 90,
                     height: 90,
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceVariantDark,
+                      color: context.colors.surfaceAlt,
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.primaryLight, width: 2),
                     ),
@@ -127,14 +128,14 @@ class _ShopSetupScreenState extends State<ShopSetupScreen> {
                       _buildField(
                         controller: _shopNameCtrl,
                         label: l10n.shopNameRequired,
-                        hint: 'Gupta General Store',
+                        hint: l10n.shopNameHint,
                         validator: (v) => (v == null || v.trim().length < 2) ? l10n.shopNameHint : null,
                       ),
                       const SizedBox(height: 16),
                       _buildField(
                         controller: _ownerNameCtrl,
                         label: l10n.ownerNameRequired,
-                        hint: 'Ayush Gupta',
+                        hint: l10n.ownerNameHint,
                         validator: (v) => (v == null || v.trim().isEmpty) ? l10n.ownerNameHint : null,
                       ),
                       const SizedBox(height: 16),
@@ -148,7 +149,7 @@ class _ShopSetupScreenState extends State<ShopSetupScreen> {
                       _buildField(
                         controller: _addressCtrl,
                         label: l10n.addressOptionalCaps,
-                        hint: '123, Market Road, Delhi',
+                        hint: l10n.enterShopDetailsHint,
                         maxLines: 2,
                       ),
                       const SizedBox(height: 32),
@@ -184,20 +185,20 @@ class _ShopSetupScreenState extends State<ShopSetupScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 13)),
+        Text(label, style: TextStyle(color: context.colors.textSecondary, fontSize: 13)),
         const SizedBox(height: 6),
         TextFormField(
           controller: controller,
           maxLines: maxLines,
           maxLength: maxLength,
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: context.colors.textPrimary),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(color: Colors.white38),
+            hintStyle: TextStyle(color: context.colors.textSecondary),
             counterText: '',
-            counterStyle: const TextStyle(color: Colors.white38),
+            counterStyle: TextStyle(color: context.colors.textSecondary),
             filled: true,
-            fillColor: AppColors.surfaceVariantDark,
+            fillColor: context.colors.surfaceAlt,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,

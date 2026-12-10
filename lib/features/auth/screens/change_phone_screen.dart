@@ -1,3 +1,4 @@
+import '../../../core/utils/friendly_error.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -51,7 +52,7 @@ class _ChangePhoneScreenState extends State<ChangePhoneScreen> {
       if (!mounted) return;
       setState(() => _isSending = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        SnackBar(content: Text(friendlyErrorMessage(context.l10n, e)), backgroundColor: AppColors.error),
       );
       return;
     }
@@ -102,7 +103,7 @@ class _ChangePhoneScreenState extends State<ChangePhoneScreen> {
       if (!mounted) return;
       setState(() => _isVerifying = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.errorGeneric('$e')), backgroundColor: AppColors.error),
+        SnackBar(content: Text(friendlyErrorMessage(l10n, e)), backgroundColor: AppColors.error),
       );
       return;
     }
@@ -148,17 +149,17 @@ class _ChangePhoneScreenState extends State<ChangePhoneScreen> {
         ),
       );
       context.pop();
-    } on PhoneAlreadyRegisteredException catch (e) {
+    } on PhoneAlreadyRegisteredException {
       if (!mounted) return;
       setState(() => _isVerifying = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e'), backgroundColor: AppColors.error),
+        SnackBar(content: Text(l10n.phoneAlreadyRegistered), backgroundColor: AppColors.error),
       );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isVerifying = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.errorGeneric('$e')), backgroundColor: AppColors.error),
+        SnackBar(content: Text(friendlyErrorMessage(l10n, e)), backgroundColor: AppColors.error),
       );
     }
   }
