@@ -1,3 +1,4 @@
+import '../../billing/screens/bill_status_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
@@ -513,14 +514,6 @@ class _InvoiceTile extends StatelessWidget {
             : isCancelled
                 ? c.textHint
                 : c.danger;
-    final statusLabel = isPaid
-        ? l10n.paid
-        : isPartial
-            ? l10n.partialPaid
-            : isCancelled
-                ? 'Voided'
-                : l10n.unpaid;
-
     return InkWell(
       onTap: () => context.push('/bills/${inv.id}'),
       borderRadius: BorderRadius.circular(12),
@@ -549,21 +542,7 @@ class _InvoiceTile extends StatelessWidget {
                         fontWeight: FontWeight.w600),
                   ),
                 ),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    statusLabel,
-                    style: TextStyle(
-                        color: statusColor,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600),
-                  ),
-                ),
+                Flexible(child: BillStatusChip(invoice: inv)),
                 const SizedBox(width: 6),
                 GestureDetector(
                   onTap: () => InvoicePdfHelper.shareById(
@@ -713,7 +692,9 @@ class _TxnTile extends StatelessWidget {
     final l10n = context.l10n;
     final (icon, color, label, isDebit) = _meta(txn.type, c, l10n);
 
-    return Container(
+    return InkWell(
+      onTap: txn.invoiceId == null ? null : () => context.push('/bills/${txn.invoiceId}'),
+      child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: c.surface,
@@ -793,7 +774,7 @@ class _TxnTile extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ));
   }
 
   // isDebit = true when this entry increases what the customer owes

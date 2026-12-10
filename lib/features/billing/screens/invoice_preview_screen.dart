@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:printing/printing.dart' show PdfPreview;
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -26,7 +27,12 @@ import '../services/invoice_print_service.dart';
 
 class InvoicePreviewScreen extends ConsumerStatefulWidget {
   final Map<String, dynamic>? invoiceData;
-  const InvoicePreviewScreen({super.key, this.invoiceData});
+  final bool showSavedPdf;
+  const InvoicePreviewScreen({
+    super.key,
+    this.invoiceData,
+    this.showSavedPdf = false,
+  });
 
   @override
   ConsumerState<InvoicePreviewScreen> createState() => _InvoicePreviewScreenState();
@@ -708,15 +714,25 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
         children: [
           Expanded(
             child: ready
-                ? SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 560),
-                        child: _invoiceCard(context),
-                      ),
-                    ),
-                  )
+                ? widget.showSavedPdf
+                    ? PdfPreview(
+                        build: (_) => _pdfBytes(),
+                        allowSharing: false,
+                        allowPrinting: false,
+                        canChangePageFormat: false,
+                        canChangeOrientation: false,
+                        canDebug: false,
+                        maxPageWidth: 700,
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: _invoiceCard(context),
+                          ),
+                        ),
+                      )
                 : const Center(child: CircularProgressIndicator(color: AppColors.primaryLight)),
           ),
           _actionBar(context),

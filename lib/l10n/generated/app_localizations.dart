@@ -4621,6 +4621,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Share Invoice Summary'**
   String get invShareSummary;
+
+  /// No description provided for @billFinancialSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Financial summary'**
+  String get billFinancialSummary;
+
+  /// No description provided for @billHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill history'**
+  String get billHistory;
+
+  /// No description provided for @billOriginalAmount.
+  ///
+  /// In en, this message translates to:
+  /// **'Original invoice amount'**
+  String get billOriginalAmount;
+
+  /// No description provided for @billOriginalPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Original payment'**
+  String get billOriginalPayment;
+
+  /// No description provided for @billReturnedValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Returned value'**
+  String get billReturnedValue;
+
+  /// No description provided for @billRefunds.
+  ///
+  /// In en, this message translates to:
+  /// **'Refunds'**
+  String get billRefunds;
+
+  /// No description provided for @billAdvanceUsed.
+  ///
+  /// In en, this message translates to:
+  /// **'Advance applied'**
+  String get billAdvanceUsed;
+
+  /// No description provided for @billNetSales.
+  ///
+  /// In en, this message translates to:
+  /// **'Net sale'**
+  String get billNetSales;
+
+  /// No description provided for @billRetainedPayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Net payment retained'**
+  String get billRetainedPayment;
+
+  /// No description provided for @billOutstanding.
+  ///
+  /// In en, this message translates to:
+  /// **'Outstanding balance'**
+  String get billOutstanding;
+
+  /// No description provided for @billHistoryUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Not recorded'**
+  String get billHistoryUnknown;
+
+  /// No description provided for @billCreatedEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill created'**
+  String get billCreatedEvent;
+
+  /// No description provided for @billPaymentEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment received'**
+  String get billPaymentEvent;
+
+  /// No description provided for @billReturnedEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Items returned'**
+  String get billReturnedEvent;
+
+  /// No description provided for @billCancelledEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Bill cancelled'**
+  String get billCancelledEvent;
+
+  /// No description provided for @billRefundEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund credited to advance'**
+  String get billRefundEvent;
+
+  /// No description provided for @billPartialReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Part Returned'**
+  String get billPartialReturn;
+
+  /// No description provided for @billFullReturn.
+  ///
+  /// In en, this message translates to:
+  /// **'Returned'**
+  String get billFullReturn;
+
+  /// No description provided for @billReturnItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Return items'**
+  String get billReturnItems;
+
+  /// No description provided for @billCancelAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel bill'**
+  String get billCancelAction;
+
+  /// No description provided for @billKeepAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep bill'**
+  String get billKeepAction;
+
+  /// No description provided for @billCancelPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this bill?'**
+  String get billCancelPrompt;
+
+  /// No description provided for @billCancelEffects.
+  ///
+  /// In en, this message translates to:
+  /// **'Remaining tracked stock will be restored and the sale reversed. This cannot be undone.'**
+  String get billCancelEffects;
+
+  /// No description provided for @billRefundAdvanceNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'The refund is credited to the customer?s advance balance.'**
+  String get billRefundAdvanceNotice;
+
+  /// No description provided for @billWalkInRefundNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Return any collected money to the customer separately.'**
+  String get billWalkInRefundNotice;
+
+  /// No description provided for @billChangeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update the bill. Try again.'**
+  String get billChangeFailed;
+
+  /// No description provided for @billHistoryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load bill history. Try again.'**
+  String get billHistoryFailed;
+
+  /// No description provided for @billPreviewRefund.
+  ///
+  /// In en, this message translates to:
+  /// **'Refund after this change'**
+  String get billPreviewRefund;
+
+  /// No description provided for @billPreviewTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Net sale after this change'**
+  String get billPreviewTotal;
+
+  /// No description provided for @billPreviewDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Balance due after this change'**
+  String get billPreviewDue;
+
+  /// No description provided for @billSyncPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced'**
+  String get billSyncPending;
+
+  /// No description provided for @billItemsHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Invoice items'**
+  String get billItemsHeading;
 }
 
 class _AppLocalizationsDelegate

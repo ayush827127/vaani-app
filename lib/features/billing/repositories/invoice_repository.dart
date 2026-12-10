@@ -379,9 +379,55 @@ class InvoiceRepository {
     return savedInvoice;
   }
 
+  Future<List<({String type, DateTime at, double? amount, String? mode})>>
+      getFinancialEvents(int invoiceId) async {
+    final db = await _db.database;
+    final rows = await db.rawQuery('''
+      SELECT type, created_at, amount, payment_mode FROM payment_transactions
+      WHERE invoice_id = ? AND deleted_at IS NULL AND type IN
+        ('bill_payment', 'advance_used', 'outstanding_collection', 'refund')
+      UNION ALL
+      SELECT type, created_at, NULL, NULL FROM (
+        SELECT type, created_at FROM inventory_transactions
+        WHERE invoice_id = ? AND type IN ('return', 'void')
+        UNION
+        SELECT CASE WHEN notes LIKE 'Items returned against %' THEN 'return'
+          ELSE 'void' END, created_at FROM payment_transactions
+        WHERE invoice_id = ? AND deleted_at IS NULL
+          AND type IN ('refund', 'invoice_due_reversal')
+          AND (notes LIKE 'Items returned against %' OR notes LIKE 'Invoice % voided')
+      )
+    ''', [invoiceId, invoiceId, invoiceId]);
+    return [
+      for (final row in rows)
+        if (DateTime.tryParse(row['created_at'] as String) case final DateTime at)
+          (
+            type: row['type'] as String,
+            at: at,
+            amount: (row['amount'] as num?)?.toDouble(),
+            mode: row['payment_mode'] as String?,
+          ),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  // Full returns and voids share a stored status. Use the return label only
+  // when the recorded return movements account for every unit.
+  static const _returnState = '''
+    CASE
+      WHEN status = 'cancelled' AND
+        (SELECT COALESCE(SUM(quantity_change), 0) FROM inventory_transactions
+          WHERE invoice_id = invoices.id AND type = 'return') =
+        (SELECT SUM(quantity) FROM invoice_items WHERE invoice_id = invoices.id)
+        AND NOT EXISTS (SELECT 1 FROM inventory_transactions
+          WHERE invoice_id = invoices.id AND type = 'void') THEN 'returned'
+      WHEN status <> 'cancelled' AND EXISTS (SELECT 1 FROM invoice_items
+        WHERE invoice_id = invoices.id AND returned_quantity > 0) THEN 'partial'
+      ELSE NULL END AS return_state
+  ''';
+
   Future<Invoice?> getInvoiceById(int id) async {
     final db = await _db.database;
-    final rows = await db.query('invoices', where: 'id = ?', whereArgs: [id]);
+    final rows = await db.rawQuery('SELECT invoices.*, $_returnState FROM invoices WHERE id = ?', [id]);
     if (rows.isEmpty) return null;
     final itemRows = await db.query('invoice_items', where: 'invoice_id = ?', whereArgs: [id]);
     final items = itemRows.map(InvoiceItem.fromMap).toList();
@@ -409,7 +455,7 @@ class InvoiceRepository {
       {int limit = 20, int offset = 0}) async {
     final db = await _db.database;
     final rows = await db.rawQuery('''
-      SELECT invoices.*,
+      SELECT invoices.*, $_returnState,
         (SELECT COUNT(*) FROM invoice_items WHERE invoice_items.invoice_id = invoices.id) AS item_count
       FROM invoices
       WHERE shop_id = ? AND deleted_at IS NULL
@@ -421,12 +467,11 @@ class InvoiceRepository {
 
   Future<List<Invoice>> getInvoicesByCustomer(int customerId) async {
     final db = await _db.database;
-    final rows = await db.query(
-      'invoices',
-      where: 'customer_id = ? AND deleted_at IS NULL',
-      whereArgs: [customerId],
-      orderBy: 'created_at DESC',
-    );
+    final rows = await db.rawQuery('''
+      SELECT invoices.*, $_returnState FROM invoices
+      WHERE customer_id = ? AND deleted_at IS NULL
+      ORDER BY created_at DESC
+    ''', [customerId]);
     return rows.map((r) => Invoice.fromMap(r)).toList();
   }
 
@@ -1009,6 +1054,37 @@ class InvoiceRepository {
     });
   }
 
+  static InvoiceTotals reversalTotals(
+    Invoice invoice, Iterable<InvoiceItem> items, Map<int, int> reversals,
+  ) {
+    final remainingLines = <MoneyLine>[];
+    for (final item in items) {
+      final left = item.remainingQuantity - (reversals[item.id] ?? 0);
+      if (left <= 0) continue;
+      remainingLines.add(MoneyLine(item.sellingPrice, left, item.gstRate));
+    }
+    final oldSubtotalPaise = Money.toPaise(invoice.subtotal);
+    final newSubtotalPaise = remainingLines.fold<int>(
+        0, (a, l) => a + Money.linePaise(l.price, l.qty));
+    // Flat discounts / flat tax overrides are prorated by the value that
+    // remains; percentage ones are re-derived exactly from the remainder.
+    num proratedFlat(num flat) => oldSubtotalPaise <= 0
+        ? 0
+        : Money.fromPaise(
+            (Money.toPaise(flat) * newSubtotalPaise * 2 + oldSubtotalPaise) ~/
+                (2 * oldSubtotalPaise));
+    return Money.computeInvoice(
+      remainingLines,
+      discountType: invoice.discountType,
+      discountValue:
+          invoice.discountType == 'flat' ? proratedFlat(invoice.discountAmount) : invoice.discountValue,
+      taxOverrideType: invoice.taxOverrideType,
+      taxOverrideValue: invoice.taxOverrideType == 'flat'
+          ? proratedFlat(invoice.gstAmount)
+          : invoice.taxOverrideValue,
+    );
+  }
+
   /// Shared reversal engine for [voidInvoice] and [returnItems]: puts stock
   /// back, shrinks the invoice's own totals, reconciles received/pending
   /// against money already collected (refunding any now-excess amount to
@@ -1085,35 +1161,8 @@ class InvoiceRepository {
     // floating-point slices. The result is a pure function of the remaining
     // quantities, so successive/cumulative returns cannot drift and always
     // satisfy grand = subtotal - discount + GST (which the server re-checks).
-    final remainingLines = <MoneyLine>[];
-    for (final row in itemRows) {
-      final id = row['id'] as int;
-      final left = (row['quantity'] as int) -
-          (row['returned_quantity'] as int? ?? 0) -
-          (reversals[id] ?? 0);
-      if (left <= 0) continue;
-      remainingLines.add(MoneyLine(
-          (row['selling_price'] as num), left, (row['gst_rate'] as num?) ?? 0));
-    }
-    final oldSubtotalPaise = Money.toPaise(invoice.subtotal);
-    final newSubtotalPaise = remainingLines.fold<int>(
-        0, (a, l) => a + Money.linePaise(l.price, l.qty));
-    // Flat discounts / flat tax overrides are prorated by the value that
-    // remains; percentage ones are re-derived exactly from the remainder.
-    num proratedFlat(num flat) => oldSubtotalPaise <= 0
-        ? 0
-        : Money.fromPaise(
-            (Money.toPaise(flat) * newSubtotalPaise * 2 + oldSubtotalPaise) ~/
-                (2 * oldSubtotalPaise));
-    final remTotals = Money.computeInvoice(
-      remainingLines,
-      discountType: invoice.discountType,
-      discountValue:
-          invoice.discountType == 'flat' ? proratedFlat(invoice.discountAmount) : invoice.discountValue,
-      taxOverrideType: invoice.taxOverrideType,
-      taxOverrideValue: invoice.taxOverrideType == 'flat'
-          ? proratedFlat(invoice.gstAmount)
-          : invoice.taxOverrideValue,
+    final remTotals = reversalTotals(
+      invoice, itemRows.map(InvoiceItem.fromMap), reversals,
     );
     final reversedTotal = Money.fromPaise(
         Money.toPaise(invoice.grandTotal) - remTotals.grandTotal);

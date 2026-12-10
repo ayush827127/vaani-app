@@ -118,6 +118,7 @@ class Invoice {
   // items (or an N+1 query) for every row. Null anywhere else, including
   // after toMap()/fromMap() round-trips through the normal invoices table.
   final int? itemCount;
+  final String? returnState;
   // 1 = totals produced by the integer-paise engine (Money), so the server
   // may verify them exactly; 0 = legacy invoice (server only checks identities).
   final int calcVersion;
@@ -166,6 +167,7 @@ class Invoice {
     this.updatedAt,
     this.items = const [],
     this.itemCount,
+    this.returnState,
     this.calcVersion = 0,
     this.taxOverrideType = 'none',
     this.taxOverrideValue = 0,
@@ -226,6 +228,7 @@ class Invoice {
         notes: map['notes'] as String?,
         isVoiceCreated: (map['is_voice_created'] as int? ?? 0) == 1,
         itemCount: map['item_count'] as int?,
+        returnState: map['return_state'] as String?,
         calcVersion: map['calc_version'] as int? ?? 0,
         taxOverrideType: map['tax_override_type'] as String? ?? 'none',
         taxOverrideValue: (map['tax_override_value'] as num?)?.toDouble() ?? 0,

@@ -2513,4 +2513,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invShareSummary => 'Share Invoice Summary';
+
+  @override
+  String get billFinancialSummary => 'Financial summary';
+
+  @override
+  String get billHistory => 'Bill history';
+
+  @override
+  String get billOriginalAmount => 'Original invoice amount';
+
+  @override
+  String get billOriginalPayment => 'Original payment';
+
+  @override
+  String get billReturnedValue => 'Returned value';
+
+  @override
+  String get billRefunds => 'Refunds';
+
+  @override
+  String get billAdvanceUsed => 'Advance applied';
+
+  @override
+  String get billNetSales => 'Net sale';
+
+  @override
+  String get billRetainedPayment => 'Net payment retained';
+
+  @override
+  String get billOutstanding => 'Outstanding balance';
+
+  @override
+  String get billHistoryUnknown => 'Not recorded';
+
+  @override
+  String get billCreatedEvent => 'Bill created';
+
+  @override
+  String get billPaymentEvent => 'Payment received';
+
+  @override
+  String get billReturnedEvent => 'Items returned';
+
+  @override
+  String get billCancelledEvent => 'Bill cancelled';
+
+  @override
+  String get billRefundEvent => 'Refund credited to advance';
+
+  @override
+  String get billPartialReturn => 'Part Returned';
+
+  @override
+  String get billFullReturn => 'Returned';
+
+  @override
+  String get billReturnItems => 'Return items';
+
+  @override
+  String get billCancelAction => 'Cancel bill';
+
+  @override
+  String get billKeepAction => 'Keep bill';
+
+  @override
+  String get billCancelPrompt => 'Cancel this bill?';
+
+  @override
+  String get billCancelEffects =>
+      'Remaining tracked stock will be restored and the sale reversed. This cannot be undone.';
+
+  @override
+  String get billRefundAdvanceNotice =>
+      'The refund is credited to the customer?s advance balance.';
+
+  @override
+  String get billWalkInRefundNotice =>
+      'Return any collected money to the customer separately.';
+
+  @override
+  String get billChangeFailed => 'Could not update the bill. Try again.';
+
+  @override
+  String get billHistoryFailed => 'Could not load bill history. Try again.';
+
+  @override
+  String get billPreviewRefund => 'Refund after this change';
+
+  @override
+  String get billPreviewTotal => 'Net sale after this change';
+
+  @override
+  String get billPreviewDue => 'Balance due after this change';
+
+  @override
+  String get billSyncPending => 'Not synced';
+
+  @override
+  String get billItemsHeading => 'Invoice items';
 }

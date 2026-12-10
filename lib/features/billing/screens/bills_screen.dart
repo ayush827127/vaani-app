@@ -11,6 +11,7 @@ import '../../../shared/models/customer.dart';
 import '../../../shared/widgets/customer_avatar.dart';
 import '../../customers/repositories/customer_repository.dart';
 import '../repositories/invoice_repository.dart';
+import 'bill_status_chip.dart';
 import '../../../l10n/l10n_extensions.dart';
 
 const _monthNames = [
@@ -647,23 +648,8 @@ class _InvoiceTile extends StatelessWidget {
       dateLabel = AppFormatters.formatDate(invoice.createdAt);
     }
 
-    final voided = invoice.status == 'cancelled';
-    final hasDue = invoice.pendingAmount > 0.005;
     final isUpi = invoice.paymentMode.toLowerCase() == 'upi';
     final modeColor = isUpi ? const Color(0xFF2563EB) : c.textSecondary;
-
-    final Widget status;
-    if (invoice.hasSyncConflict && !voided) {
-      // Refused by the cloud but safe on this device - say so on the row.
-      status = _pill('NOT SYNCED', AppColors.warning, icon: Icons.sync_problem_rounded);
-    } else if (voided) {
-      status = _pill('VOIDED', c.danger);
-    } else if (hasDue) {
-      status = _pill('${AppFormatters.formatCurrency(invoice.pendingAmount)} ${l10n.due}',
-          c.danger);
-    } else {
-      status = _pill(l10n.paid, c.success, icon: Icons.check_rounded);
-    }
 
     return InkWell(
       onTap: () => context.push('/bills/${invoice.id}'),
@@ -692,7 +678,7 @@ class _InvoiceTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    invoice.customerName,
+                    invoice.customerId == null ? l10n.walkInCustomer : invoice.customerName,
                     style: TextStyle(
                         color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
                     maxLines: 1,
@@ -708,7 +694,7 @@ class _InvoiceTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Column(
+            Flexible(child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
@@ -717,16 +703,21 @@ class _InvoiceTile extends StatelessWidget {
                       color: c.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 3),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 4,
+                  runSpacing: 4,
                   children: [
                     _pill(localizedPaymentMode(l10n, invoice.paymentMode), modeColor),
-                    const SizedBox(width: 4),
-                    status,
+                    BillStatusChip(invoice: invoice),
+                    if (invoice.pendingAmount > 0.005)
+                      _pill(AppFormatters.formatCurrency(invoice.pendingAmount), c.danger),
+                    if (invoice.hasSyncConflict)
+                      _pill(l10n.billSyncPending, AppColors.warning),
                   ],
                 ),
               ],
-            ),
+            )),
             Icon(Icons.chevron_right_rounded, size: 20, color: c.textHint),
           ],
         ),

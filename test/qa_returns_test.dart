@@ -1,6 +1,14 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vaani/core/db/database_helper.dart';
+import 'package:vaani/core/di/injector.dart';
+import 'package:vaani/core/theme/app_theme.dart';
+import 'package:vaani/features/billing/screens/bill_detail_screen.dart';
+import 'package:vaani/l10n/generated/app_localizations.dart';
+import 'package:vaani/l10n/generated/app_localizations_en.dart';
+import 'package:vaani/l10n/generated/app_localizations_hi.dart';
 import 'package:vaani/core/utils/money.dart';
 import 'package:vaani/features/billing/repositories/invoice_repository.dart';
 import 'package:vaani/features/customers/repositories/customer_repository.dart';
@@ -74,6 +82,78 @@ void main() {
     await sell([CartItem(item: filler, quantity: 1), CartItem(item: filler, quantity: 1)]);
     await sell([CartItem(item: filler, quantity: 1)]);
   });
+
+  test('history distinguishes an evidenced full return from a void', () async {
+    final returned = await sell([CartItem(item: pen, quantity: 2)], cust: customerId);
+    final line = (await reload(returned.id!)).items.single;
+    final impact = InvoiceRepository.reversalTotals(
+      returned, [line], {line.id!: 1},
+    );
+    await invoices.returnItems(returned.id!, {line.id!: 1});
+    final partial = await reload(returned.id!);
+    expect(partial.returnState, 'partial');
+    expect(Money.toPaise(partial.grandTotal), impact.grandTotal);
+    final events = await invoices.getFinancialEvents(returned.id!);
+    expect(events.map((event) => event.type), unorderedEquals(['return', 'refund']));
+    expect(events.singleWhere((event) => event.type == 'refund').amount, 15.68);
+
+    await invoices.returnItems(returned.id!, {line.id!: 1});
+    expect((await reload(returned.id!)).returnState, 'returned');
+
+    final voided = await sell([CartItem(item: pen)], cust: customerId);
+    await invoices.voidInvoice(voided.id!);
+    expect((await reload(voided.id!)).returnState, isNull);
+    expect(
+      (await invoices.getFinancialEvents(voided.id!)).map((event) => event.type),
+      unorderedEquals(['void', 'refund']),
+    );
+    final listed = await invoices.getInvoicesByShopWithItemCounts(shopId);
+    expect(listed.singleWhere((bill) => bill.id == returned.id).returnState, 'returned');
+  });
+
+  for (final locale in ['en', 'hi']) {
+    testWidgets('financial history renders at narrow 2x in $locale', (tester) async {
+      final invoiceId = (await tester.runAsync(() async {
+        final invoice = await sell([CartItem(item: pen, quantity: 2)]);
+        final item = (await reload(invoice.id!)).items.single;
+        await invoices.returnItems(invoice.id!, {item.id!: 1});
+        return invoice.id!;
+      }))!;
+      getIt.registerSingleton<InvoiceRepository>(invoices);
+      addTearDown(() => getIt.unregister<InvoiceRepository>());
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(MaterialApp(
+        locale: Locale(locale),
+        localizationsDelegates: const [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: locale == 'en' ? AppTheme.lightTheme : AppTheme.darkTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: BillDetailScreen(invoiceId: invoiceId),
+      ));
+      final l10n = locale == 'en' ? AppLocalizationsEn() : AppLocalizationsHi();
+      for (var i = 0; i < 10 && find.text(l10n.billFinancialSummary).evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await tester.pump();
+      }
+      expect(find.text(l10n.billPartialReturn), findsOneWidget);
+      expect(find.text(l10n.billFinancialSummary), findsOneWidget);
+      expect(find.text(l10n.billOriginalAmount), findsOneWidget);
+      await tester.scrollUntilVisible(find.text(l10n.billHistory), 220);
+      expect(find.text(l10n.billHistory), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('QA-RET-02: returned quantity is persisted per invoice line (ids differ from item ids)', () async {
     final inv = await sell([CartItem(item: pen, quantity: 3)]);

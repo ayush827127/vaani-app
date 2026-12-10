@@ -2510,4 +2510,102 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get invShareSummary => 'इनवॉइस सारांश शेयर करें';
+
+  @override
+  String get billFinancialSummary => 'बिल का वित्तीय सारांश';
+
+  @override
+  String get billHistory => 'बिल का इतिहास';
+
+  @override
+  String get billOriginalAmount => 'बिल की मूल राशि';
+
+  @override
+  String get billOriginalPayment => 'मूल भुगतान';
+
+  @override
+  String get billReturnedValue => 'वापस किए गए सामान की राशि';
+
+  @override
+  String get billRefunds => 'लौटाई गई रकम';
+
+  @override
+  String get billAdvanceUsed => 'इस्तेमाल किया गया अग्रिम';
+
+  @override
+  String get billNetSales => 'शुद्ध बिक्री';
+
+  @override
+  String get billRetainedPayment => 'शुद्ध प्राप्त भुगतान';
+
+  @override
+  String get billOutstanding => 'बकाया राशि';
+
+  @override
+  String get billHistoryUnknown => 'दर्ज नहीं है';
+
+  @override
+  String get billCreatedEvent => 'बिल बनाया गया';
+
+  @override
+  String get billPaymentEvent => 'भुगतान मिला';
+
+  @override
+  String get billReturnedEvent => 'सामान वापस हुआ';
+
+  @override
+  String get billCancelledEvent => 'बिल रद्द हुआ';
+
+  @override
+  String get billRefundEvent => 'रकम अग्रिम शेष में जोड़ी गई';
+
+  @override
+  String get billPartialReturn => 'कुछ सामान वापस';
+
+  @override
+  String get billFullReturn => 'सारा सामान वापस';
+
+  @override
+  String get billReturnItems => 'सामान वापस लें';
+
+  @override
+  String get billCancelAction => 'बिल रद्द करें';
+
+  @override
+  String get billKeepAction => 'बिल रखें';
+
+  @override
+  String get billCancelPrompt => 'यह बिल रद्द करें?';
+
+  @override
+  String get billCancelEffects =>
+      'बचा हुआ स्टॉक वापस जुड़ेगा और बिक्री रद्द होगी। इसे वापस नहीं बदला जा सकता।';
+
+  @override
+  String get billRefundAdvanceNotice =>
+      'लौटाई गई रकम ग्राहक के अग्रिम शेष में जुड़ती है।';
+
+  @override
+  String get billWalkInRefundNotice => 'ली गई रकम ग्राहक को अलग से लौटाएँ।';
+
+  @override
+  String get billChangeFailed => 'बिल बदल नहीं सका। फिर से कोशिश करें।';
+
+  @override
+  String get billHistoryFailed => 'बिल का इतिहास नहीं खुला। फिर से कोशिश करें।';
+
+  @override
+  String get billPreviewRefund => 'इस बदलाव पर लौटाई जाने वाली रकम';
+
+  @override
+  String get billPreviewTotal => 'इस बदलाव के बाद शुद्ध बिक्री';
+
+  @override
+  String get billPreviewDue => 'इस बदलाव के बाद बकाया';
+
+  @override
+  String get billSyncPending => 'सिंक नहीं हुआ';
+
+  @override
+  String get billItemsHeading => 'बिल का सामान';
 }

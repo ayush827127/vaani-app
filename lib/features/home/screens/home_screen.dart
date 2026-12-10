@@ -17,7 +17,7 @@ import '../../billing/repositories/invoice_repository.dart';
 import '../../billing/repositories/payment_transaction_repository.dart';
 import '../../auth/repositories/shop_repository.dart';
 import '../../subscription/providers/subscription_provider.dart';
-import '../../../shared/widgets/status_chip.dart';
+import '../../billing/screens/bill_status_chip.dart';
 import '../../../l10n/l10n_extensions.dart';
 import '../../billing/utils/billing_entry.dart';
 import '../../../shared/models/invoice.dart';
@@ -1120,14 +1120,8 @@ class _RecentBillTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l10n = context.l10n;
-    final cancelled = invoice.status == 'cancelled';
-    final due = !cancelled && invoice.pendingAmount > 0.005;
     final name = invoice.customerId == null ? l10n.walkInCustomer : invoice.customerName;
-    final (String statusLabel, StatusTone tone) = cancelled
-        ? (l10n.statusCancelled, StatusTone.danger)
-        : due
-            ? (l10n.statusDue, StatusTone.warning)
-            : (l10n.statusPaid, StatusTone.success);
+
     final dt = invoice.createdAt;
     final time = TimeOfDay.fromDateTime(dt).format(context);
     final id = invoice.id;
@@ -1153,15 +1147,15 @@ class _RecentBillTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Column(
+            Flexible(child: Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(AppFormatters.formatCurrency(invoice.grandTotal),
                     style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                StatusChip(label: statusLabel, tone: tone),
+                BillStatusChip(invoice: invoice),
               ],
-            ),
+            )),
           ],
         ),
       ),
