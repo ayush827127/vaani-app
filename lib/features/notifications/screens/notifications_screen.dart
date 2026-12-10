@@ -1,3 +1,4 @@
+import '../../../l10n/l10n_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
@@ -25,6 +26,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<void> _load() async {
     final db = await DatabaseHelper.instance.database;
     final rows = await db.query('notifications', orderBy: 'created_at DESC', limit: 50);
+    if (!mounted) return;
     setState(() {
       _notifications = rows.map(NotificationItem.fromMap).toList();
       _isLoading = false;
@@ -63,13 +65,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final c = context.colors;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notifications'),
-        leading: IconButton(icon: const Icon(Icons.arrow_back_ios_rounded), onPressed: () => context.pop()),
+        title: Text(context.l10n.notifications),
+        leading: IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, icon: const Icon(Icons.arrow_back_ios_rounded), onPressed: () => context.pop()),
         actions: [
           if (_notifications.any((n) => !n.isRead))
             TextButton(
               onPressed: _markAllRead,
-              child: const Text('Mark all read', style: TextStyle(color: AppColors.primaryLight, fontSize: 12)),
+              child: Text(context.l10n.notificationsMarkRead, style: TextStyle(color: AppColors.primaryLight, fontSize: 12)),
             ),
         ],
       ),
@@ -77,13 +79,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ? const Center(child: CircularProgressIndicator(color: AppColors.primaryLight))
           : _notifications.isEmpty
               ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.notifications_none_rounded, size: 64, color: c.textSecondary),
-                      const SizedBox(height: 16),
-                      Text('No notifications', style: TextStyle(color: c.textSecondary)),
-                    ],
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.notifications_none_rounded, size: 48, color: c.textSecondary),
+                        const SizedBox(height: 12),
+                        Text(context.l10n.noNotifications, textAlign: TextAlign.center),
+                        const SizedBox(height: 8),
+                        Text(context.l10n.notificationsEmptyHint, textAlign: TextAlign.center),
+                      ],
+                    ),
                   ),
                 )
               : ListView.separated(
@@ -96,9 +103,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     return Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: n.isRead ? c.surface : AppColors.primary.withOpacity(0.08),
+                        color: n.isRead ? c.surface : AppColors.primary.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: n.isRead ? c.surfaceBorder : AppColors.primaryLight.withOpacity(0.3)),
+                        border: Border.all(color: n.isRead ? c.surfaceBorder : AppColors.primaryLight.withValues(alpha: 0.3)),
                       ),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -107,7 +114,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: typeColor.withOpacity(0.15),
+                              color: typeColor.withValues(alpha: 0.15),
                               shape: BoxShape.circle,
                             ),
                             child: Icon(_getIcon(n.type), size: 20, color: typeColor),

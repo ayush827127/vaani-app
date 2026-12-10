@@ -259,6 +259,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
   /// Saves the PDF to the public Downloads folder (Android MediaStore) so it
   /// shows up in the file manager, then offers to open it.
   Future<void> _downloadPdf() async {
+    final errorMessage = context.l10n.errGeneric;
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -277,7 +278,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
       }
       if (!mounted) return;
       if (saved == null) {
-        _snack('Could not save the PDF');
+        _snack(errorMessage);
         return;
       }
       final done = saved;
@@ -290,12 +291,12 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
           textColor: Colors.white,
           onPressed: () async {
             final ok = await InvoiceDownloadService.open(done);
-            if (!ok) _snack('No app found to open PDF files');
+            if (!ok) _snack(errorMessage);
           },
         ),
       ));
-    } catch (e) {
-      _snack('Could not save the PDF: $e');
+    } catch (_) {
+      _snack(errorMessage);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -327,6 +328,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
   }
 
   Future<void> _shareInvoice() async {
+    final errorMessage = context.l10n.errGeneric;
     if (_busy) return;
     setState(() => _busy = true);
     try {
@@ -343,8 +345,8 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
         text: _shareMessage,
         subject: 'Invoice $_invoiceNumber',
       ));
-    } catch (e) {
-      _snack('Could not share the invoice: $e');
+    } catch (_) {
+      _snack(errorMessage);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -382,13 +384,14 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
   }
 
   Future<void> _shareSummary() async {
+    final errorMessage = context.l10n.errGeneric;
     try {
       await SharePlus.instance.share(ShareParams(
         text: _summaryText,
         subject: 'Invoice $_invoiceNumber',
       ));
-    } catch (e) {
-      _snack('Could not share the summary: $e');
+    } catch (_) {
+      _snack(errorMessage);
     }
   }
 

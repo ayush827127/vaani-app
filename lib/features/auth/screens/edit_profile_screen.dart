@@ -78,9 +78,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       final dest = p.join(imgDir.path, 'logo_${DateTime.now().millisecondsSinceEpoch}$ext');
       await File(picked.path).copy(dest);
       if (mounted) setState(() { _logoPath = dest; _logoRemoved = false; });
-    } catch (e) {
+    } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.couldNotPickImage('$e')), backgroundColor: context.colors.danger));
+          SnackBar(content: Text(context.l10n.errGeneric), backgroundColor: context.colors.danger));
     }
   }
 
@@ -159,11 +159,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
       );
       context.pop();
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.failedToSave('$e')), backgroundColor: context.colors.danger),
+        SnackBar(content: Text(context.l10n.errGeneric), backgroundColor: context.colors.danger),
       );
     }
   }

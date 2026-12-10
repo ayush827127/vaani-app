@@ -85,7 +85,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.backupFailed('$e')), backgroundColor: context.colors.danger),
+          SnackBar(content: Text(context.l10n.errGeneric), backgroundColor: context.colors.danger),
         );
       }
     }
@@ -102,7 +102,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: const Text('Could not open the file picker. Please try again.'),
+            content: Text(context.l10n.backupPickerFailed),
             backgroundColor: context.colors.danger));
       }
       return;
@@ -154,7 +154,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$e'.replaceFirst('Exception: ', '')), backgroundColor: context.colors.danger),
+          SnackBar(content: Text(context.l10n.errGeneric), backgroundColor: context.colors.danger),
         );
       }
     }
@@ -168,11 +168,9 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: c.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Restore this backup?', style: TextStyle(color: c.textPrimary)),
+        title: Text(context.l10n.backupConfirmRestore, style: TextStyle(color: c.textPrimary)),
         content: Text(
-          'This replaces ALL current items, customers, bills and payments with '
-          "what's in the selected backup file. Anything recorded since that backup "
-          'was made will be lost. This cannot be undone.',
+          context.l10n.backupConfirmBody,
           style: TextStyle(color: c.textSecondary),
         ),
         actions: [
@@ -182,7 +180,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Restore', style: TextStyle(color: c.danger)),
+            child: Text(context.l10n.restore, style: TextStyle(color: c.danger)),
           ),
         ],
       ),
@@ -197,20 +195,19 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: c.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text('Backup restored', style: TextStyle(color: c.textPrimary)),
+        title: Text(context.l10n.backupRestored, style: TextStyle(color: c.textPrimary)),
         content: Text(
-          'Close Vaani completely and reopen it to load the restored data — '
-          "the app can't safely reload its database while running.",
+          context.l10n.backupRestartHint,
           style: TextStyle(color: c.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('OK'),
+            child: Text(MaterialLocalizations.of(ctx).okButtonLabel),
           ),
           TextButton(
             onPressed: () => SystemChannels.platform.invokeMethod('SystemNavigator.pop'),
-            child: Text('Exit App Now', style: TextStyle(color: c.danger)),
+            child: Text(context.l10n.backupExitApp, style: TextStyle(color: c.danger)),
           ),
         ],
       ),
@@ -244,20 +241,18 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   children: [
                     const Icon(Icons.backup_rounded, color: AppColors.primaryLight, size: 24),
                     const SizedBox(width: 12),
-                    Text(l10n.createBackup, style: TextStyle(fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.w600, color: c.textPrimary)),
+                    Expanded(child: Text(l10n.createBackup, style: TextStyle(fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.w600, color: c.textPrimary))),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Saves a copy of everything — items, customers, bills, payments — '
-                  'then lets you choose where to keep it (Google Drive, Files, email, etc.). '
-                  "Save it somewhere outside this app so it survives an uninstall.",
-                  style: TextStyle(color: c.textSecondary, fontSize: 13),
+                  context.l10n.backupSaveHint,
+          style: TextStyle(color: c.textSecondary, fontSize: 13),
                 ),
                 if (_lastBackupAt != null) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Last backup: ${AppFormatters.formatDateTime(_lastBackupAt!)}',
+                    context.l10n.backupLastSaved(AppFormatters.formatDateTime(_lastBackupAt!)),
                     style: TextStyle(color: c.textHint, fontSize: 12),
                   ),
                 ],
@@ -288,7 +283,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   children: [
                     Icon(Icons.restore_rounded, color: c.danger, size: 24),
                     const SizedBox(width: 12),
-                    Text(l10n.restore, style: TextStyle(fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.w600, color: c.danger)),
+                    Expanded(child: Text(l10n.restore, style: TextStyle(fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.w600, color: c.danger))),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -302,7 +297,7 @@ class _BackupRestoreScreenState extends State<BackupRestoreScreen> {
                   icon: _isRestoring
                       ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: c.danger, strokeWidth: 2))
                       : Icon(Icons.folder_open_rounded, color: c.danger),
-                  label: Text(_isRestoring ? 'Restoring…' : l10n.selectBackupFile, style: TextStyle(color: c.danger)),
+                  label: Text(_isRestoring ? context.l10n.backupRestoring : l10n.selectBackupFile, style: TextStyle(color: c.danger)),
                   style: OutlinedButton.styleFrom(side: BorderSide(color: c.danger)),
                 ),
               ],

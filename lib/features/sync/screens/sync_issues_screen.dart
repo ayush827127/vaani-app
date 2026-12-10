@@ -1,3 +1,4 @@
+import '../../../l10n/l10n_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -65,45 +66,46 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
     });
   }
 
-  Future<void> _syncAndReload(String okMessage) async {
+  Future<void> _syncAndReload() async {
     setState(() => _busy = true);
     final result = await getIt<DataSyncRepository>().syncNow();
     await _load();
     if (!mounted) return;
     setState(() => _busy = false);
+    final l10n = context.l10n;
     final msg = !result.success
-        ? 'Could not reach the cloud - the bill is queued and will retry automatically.'
+        ? l10n.syncWaitingConnection
         : result.rejected.isEmpty
-            ? okMessage
-            : 'Still not accepted: ${result.rejected.first.message}';
+            ? l10n.syncFinished
+            : l10n.syncSomeNeedReview;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   Future<void> _retry(Invoice inv) async {
     await getIt<InvoiceRepository>().retrySync(inv.id!);
-    await _syncAndReload('${inv.invoiceNumber} synced to the cloud');
+    await _syncAndReload();
   }
 
   Future<void> _retryAll() async {
     if (_shopId == null) return;
     await getIt<InvoiceRepository>().retryAllConflicts(_shopId!);
-    await _syncAndReload('All bills synced to the cloud');
+    await _syncAndReload();
   }
 
   Future<void> _renumber(Invoice inv) async {
-    final n = await getIt<InvoiceRepository>().renumberAndRetry(inv.id!, _shopId!);
-    await _syncAndReload('Renumbered to $n and synced');
+    await getIt<InvoiceRepository>().renumberAndRetry(inv.id!, _shopId!);
+    await _syncAndReload();
   }
 
   String _title(Invoice inv) {
     switch (inv.syncErrorCode) {
       case 'MONTHLY_INVOICE_LIMIT_REACHED':
       case 'INVOICE_QUOTA_EXCEEDED':
-        return 'Monthly limit reached';
+        return context.l10n.syncMonthlyLimit;
       case 'DUPLICATE_INVOICE_NUMBER':
-        return 'Invoice number already used';
+        return context.l10n.syncDuplicateBill;
       default:
-        return 'Needs correction';
+        return context.l10n.syncRecordCorrection;
     }
   }
 
@@ -112,12 +114,12 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
     final c = context.colors;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sync issues'),
+        title: Text(context.l10n.syncIssuesTitle),
         actions: [
           if (_invoices.length > 1)
             TextButton(
               onPressed: _busy ? null : _retryAll,
-              child: const Text('Retry all'),
+              child: Text(context.l10n.syncRetryAll),
             ),
         ],
       ),
@@ -127,7 +129,7 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text('No sync issues - every bill is in the cloud.',
+                    child: Text(context.l10n.syncNoIssues,
                         textAlign: TextAlign.center, style: TextStyle(color: c.textSecondary)),
                   ),
                 )
@@ -141,9 +143,7 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
-                        'These bills are saved on this phone and counted in your '
-                        'stock and customer balances, but the cloud has not accepted '
-                        'them yet. Nothing has been deleted.',
+                        context.l10n.syncPendingExplanation,
                         style: TextStyle(color: c.textPrimary, fontSize: 13),
                       ),
                     ),
@@ -151,7 +151,7 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
                     for (final inv in _invoices) _card(context, inv),
                     if (_records.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text('Items and customers needing attention',
+                      Text(context.l10n.syncRecordsNeedAttention,
                           style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700, fontSize: 14)),
                       const SizedBox(height: 8),
                       for (final r in _records) _recordCard(context, r),
@@ -187,23 +187,23 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('${r.entity == 'item' ? 'Item' : 'Customer'}: $name',
+            Text('${r.entity == 'item' ? context.l10n.item : context.l10n.customers}: $name',
                 style: TextStyle(color: c.textPrimary, fontWeight: FontWeight.w700, fontSize: 15)),
             const SizedBox(height: 6),
-            Text(r.isConflict ? 'Changed on another device' : 'Needs correction',
+            Text(r.isConflict ? context.l10n.syncRecordConflict : context.l10n.syncRecordCorrection,
                 style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600, fontSize: 13)),
             const SizedBox(height: 2),
-            Text(r.message, style: TextStyle(color: c.textSecondary, fontSize: 12.5)),
+            Text(r.isConflict ? context.l10n.syncConflictReview : context.l10n.syncRejectedReview, style: TextStyle(color: c.textSecondary, fontSize: 12.5)),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 4, children: [
               if (!r.isConflict)
                 FilledButton(
                   onPressed: _busy ? null : () => _fixRecord(r),
-                  child: Text(r.entity == 'item' ? 'Edit item' : 'Edit customer'),
+                  child: Text(r.entity == 'item' ? context.l10n.editItem : context.l10n.editCustomer),
                 ),
               OutlinedButton(
                 onPressed: _busy ? null : () => _dismissRecord(r),
-                child: Text(r.isConflict ? 'OK' : 'Dismiss'),
+                child: Text(MaterialLocalizations.of(context).closeButtonLabel),
               ),
             ]),
           ],
@@ -241,7 +241,7 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
                 style: const TextStyle(
                     color: AppColors.warning, fontWeight: FontWeight.w600, fontSize: 13)),
             const SizedBox(height: 2),
-            Text(inv.syncErrorMessage ?? 'The server did not accept this bill.',
+            Text(context.l10n.syncBillRetryHint,
                 style: TextStyle(color: c.textSecondary, fontSize: 12.5)),
             const SizedBox(height: 10),
             Wrap(
@@ -251,20 +251,20 @@ class _SyncIssuesScreenState extends State<SyncIssuesScreen> {
                 if (code == 'DUPLICATE_INVOICE_NUMBER')
                   FilledButton(
                     onPressed: _busy ? null : () => _renumber(inv),
-                    child: const Text('Renumber & retry'),
+                    child: Text(context.l10n.syncRenumber),
                   ),
                 if (isQuotaConflict(code))
                   FilledButton(
                     onPressed: _busy ? null : () => context.push('/profile/subscription'),
-                    child: const Text('Upgrade plan'),
+                    child: Text(context.l10n.upgradePlan),
                   ),
                 OutlinedButton(
                   onPressed: _busy ? null : () => _retry(inv),
-                  child: const Text('Retry'),
+                  child: Text(context.l10n.retry),
                 ),
                 TextButton(
                   onPressed: _busy ? null : () => context.push('/bills/${inv.id}'),
-                  child: const Text('View bill'),
+                  child: Text(context.l10n.syncViewBill),
                 ),
               ],
             ),

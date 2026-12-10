@@ -31,12 +31,12 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
 
     final state = ref.read(printerProvider);
     if (state.errorMessage != null && devices.isEmpty) {
-      _snack(state.errorMessage!, error: true);
+      _snack(context.l10n.errGeneric, error: true);
       return;
     }
 
     if (devices.isEmpty) {
-      _snack('No paired Bluetooth printers found.\nPair your printer in System Settings → Bluetooth first.');
+      _snack(context.l10n.printerNoBluetooth);
       return;
     }
 
@@ -52,10 +52,9 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
     final ok = await ref.read(printerProvider.notifier).connectBluetooth(device);
     if (!mounted) return;
     if (ok) {
-      _snack('Connected to ${device.name.isNotEmpty ? device.name : 'printer'}');
+      _snack(context.l10n.printerConnected);
     } else {
-      final err = ref.read(printerProvider).errorMessage ?? 'Connection failed.';
-      _snack(err, error: true);
+      _snack(context.l10n.printerConnectionFailed, error: true);
     }
   }
 
@@ -66,7 +65,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
     if (!mounted) return;
 
     if (devices.isEmpty) {
-      _snack('No USB printers found. Connect your printer via OTG cable.');
+      _snack(context.l10n.printerNoUsb);
       return;
     }
 
@@ -82,20 +81,19 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
     final ok = await ref.read(printerProvider.notifier).connectUsb(device);
     if (!mounted) return;
     if (ok) {
-      _snack('Connected to ${device.displayName}');
+      _snack(context.l10n.printerConnected);
     } else {
-      final err = ref.read(printerProvider).errorMessage ?? 'Connection failed.';
-      _snack(err, error: true);
+      _snack(context.l10n.printerConnectionFailed, error: true);
     }
   }
 
   // ── Test print ────────────────────────────────────────────────────────────
 
   Future<void> _testPrint() async {
-    _snack('Sending test print...');
+    _snack(context.l10n.printerSendingTest);
     final ok = await ref.read(printerProvider.notifier).testPrint();
     if (!mounted) return;
-    _snack(ok ? 'Test print sent!' : 'Test print failed. Check printer connection.', error: !ok);
+    _snack(ok ? context.l10n.printerTestSent : context.l10n.printerTestFailed, error: !ok);
   }
 
   // ── Disconnect ────────────────────────────────────────────────────────────
@@ -105,21 +103,21 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text('Disconnect Printer', style: TextStyle(fontWeight: FontWeight.bold)),
-        content: const Text('Are you sure you want to disconnect the current printer?'),
+        title: Text(context.l10n.printerDisconnectTitle, style: TextStyle(fontWeight: FontWeight.bold)),
+        content: Text(context.l10n.printerDisconnectBody),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.l10n.cancel)),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Disconnect'),
+            child: Text(context.l10n.printerDisconnect),
           ),
         ],
       ),
     );
     if (confirm == true) {
       await ref.read(printerProvider.notifier).disconnect();
-      if (mounted) _snack('Printer disconnected.');
+      if (mounted) _snack(context.l10n.printerDisconnectedNotice);
     }
   }
 
@@ -149,9 +147,10 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Printer Management', style: TextStyle(fontWeight: FontWeight.w600)),
+        title: Text(context.l10n.printerManagement, style: TextStyle(fontWeight: FontWeight.w600)),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -159,14 +158,14 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           // ── Connect section ───────────────────────────────────────
-          _SectionHeader('Printer Connection'),
+          _SectionHeader(context.l10n.printerConnection),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _ConnectButton(
                   icon: Icons.bluetooth_rounded,
-                  label: 'Bluetooth',
+                  label: context.l10n.printerBluetooth,
                   onTap: state.isBusy ? null : _showBluetoothSheet,
                   color: const Color(0xFF2563EB),
                 ),
@@ -175,7 +174,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
               Expanded(
                 child: _ConnectButton(
                   icon: Icons.usb_rounded,
-                  label: 'USB',
+                  label: context.l10n.printerUsb,
                   onTap: state.isBusy ? null : _showUsbSheet,
                   color: const Color(0xFF7C3AED),
                 ),
@@ -191,7 +190,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
           const SizedBox(height: 16),
 
           // ── Status card ───────────────────────────────────────────
-          _SectionHeader('Connection Status'),
+          _SectionHeader(context.l10n.printerConnectionStatus),
           const SizedBox(height: 10),
           _StatusCard(state: state, s: s),
 
@@ -204,7 +203,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                   child: OutlinedButton.icon(
                     onPressed: _testPrint,
                     icon: const Icon(Icons.print_rounded, size: 18),
-                    label: const Text('Test Print'),
+                    label: Text(context.l10n.printerTestPrint),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -212,7 +211,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                   child: OutlinedButton.icon(
                     onPressed: _disconnect,
                     icon: const Icon(Icons.link_off_rounded, size: 18, color: Colors.red),
-                    label: const Text('Disconnect', style: TextStyle(color: Colors.red)),
+                    label: Text(context.l10n.printerDisconnect, style: TextStyle(color: Colors.red)),
                     style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.red)),
                   ),
                 ),
@@ -223,14 +222,15 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
           const SizedBox(height: 24),
 
           // ── Paper width ───────────────────────────────────────────
-          _SectionHeader('Paper Settings'),
+          _SectionHeader(context.l10n.printerPaperSettings),
           const SizedBox(height: 10),
           _card(
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.receipt_long_rounded, color: AppColors.primaryLight, size: 20),
-                const SizedBox(width: 12),
-                const Expanded(child: Text('Paper Width', style: TextStyle(fontWeight: FontWeight.w500))),
+                Text(context.l10n.printerPaperWidth,
+                    style: Theme.of(context).textTheme.titleSmall),
+                const SizedBox(height: 8),
                 _PaperWidthToggle(
                   current: s.paperWidth,
                   onChanged: (w) => _toggleSetting(s.copyWith(paperWidth: w)),
@@ -242,7 +242,7 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
           const SizedBox(height: 24),
 
           // ── Print settings ────────────────────────────────────────
-          _SectionHeader('Print Settings'),
+          _SectionHeader(context.l10n.printerPrintSettings),
           const SizedBox(height: 10),
           _card(
             child: Column(
@@ -258,36 +258,36 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
                 ),
                 _divider(),
                 _ToggleRow(
-                  label: 'Auto Print',
-                  subtitle: 'Print automatically after saving invoice',
+                  label: context.l10n.printerAutoPrint,
+                  subtitle: context.l10n.printerAutoPrintHint,
                   value: s.autoPrint,
                   onChanged: (v) => _toggleSetting(s.copyWith(autoPrint: v)),
                 ),
                 _divider(),
                 _ToggleRow(
-                  label: 'Print Duplicate',
-                  subtitle: 'Print 2 copies of each invoice',
+                  label: context.l10n.printerDuplicate,
+                  subtitle: context.l10n.printerDuplicateHint,
                   value: s.printDuplicate,
                   onChanged: (v) => _toggleSetting(s.copyWith(printDuplicate: v)),
                 ),
                 _divider(),
                 _ToggleRow(
-                  label: 'Show GST',
-                  subtitle: 'Include GST amount on invoice',
+                  label: context.l10n.printerShowTax,
+                  subtitle: context.l10n.printerShowTaxHint,
                   value: s.showGst,
                   onChanged: (v) => _toggleSetting(s.copyWith(showGst: v)),
                 ),
                 _divider(),
                 _ToggleRow(
-                  label: 'Print Logo',
-                  subtitle: 'Print shop logo at top (PDF only)',
+                  label: context.l10n.printerLogo,
+                  subtitle: context.l10n.printerLogoHint,
                   value: s.printLogo,
                   onChanged: (v) => _toggleSetting(s.copyWith(printLogo: v)),
                 ),
                 _divider(),
                 _ToggleRow(
-                  label: 'Print QR Code',
-                  subtitle: 'Print UPI QR code for payment',
+                  label: context.l10n.printerQr,
+                  subtitle: context.l10n.printerQrHint,
                   value: s.printQrCode,
                   onChanged: (v) => _toggleSetting(s.copyWith(printQrCode: v)),
                 ),
@@ -298,12 +298,12 @@ class _PrinterSettingsScreenState extends ConsumerState<PrinterSettingsScreen> {
           const SizedBox(height: 24),
 
           // ── Reconnect settings ────────────────────────────────────
-          _SectionHeader('Reconnect'),
+          _SectionHeader(context.l10n.printerReconnect),
           const SizedBox(height: 10),
           _card(
             child: _ToggleRow(
-              label: 'Auto Reconnect',
-              subtitle: 'Reconnect to saved printer on app startup',
+              label: context.l10n.printerAutoReconnect,
+              subtitle: context.l10n.printerAutoReconnectHint,
               value: s.autoReconnect,
               onChanged: (v) => _toggleSetting(s.copyWith(autoReconnect: v)),
             ),
@@ -386,10 +386,10 @@ class _StatusCard extends StatelessWidget {
     final isConnected = state.isConnected;
     final dotColor = isConnected ? AppColors.success : Colors.grey;
     final statusText = switch (state.connectionState) {
-      PrinterConnectionState.connected => 'Connected',
-      PrinterConnectionState.connecting => 'Connecting...',
-      PrinterConnectionState.error => 'Error',
-      PrinterConnectionState.disconnected => 'Not Connected',
+      PrinterConnectionState.connected => context.l10n.printerConnected,
+      PrinterConnectionState.connecting => context.l10n.printerConnecting,
+      PrinterConnectionState.error => context.l10n.printerConnectionFailed,
+      PrinterConnectionState.disconnected => context.l10n.printerNotConnected,
     };
 
     return Container(
@@ -415,11 +415,11 @@ class _StatusCard extends StatelessWidget {
                     boxShadow: isConnected ? [BoxShadow(color: AppColors.success.withValues(alpha: 0.5), blurRadius: 6)] : null),
               ),
               const SizedBox(width: 10),
-              Text(statusText,
+              Expanded(child: Text(statusText,
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     color: isConnected ? AppColors.success : cs.onSurface.withValues(alpha: 0.6),
-                  )),
+                  ))),
             ],
           ),
           if (isConnected) ...[
@@ -431,10 +431,10 @@ class _StatusCard extends StatelessWidget {
             _infoRow('Paper Width', '${s.paperWidth} mm'),
           ] else if (state.errorMessage != null) ...[
             const SizedBox(height: 8),
-            Text(state.errorMessage!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+            Text(context.l10n.errGeneric, style: const TextStyle(color: Colors.red, fontSize: 13)),
           ] else ...[
             const SizedBox(height: 8),
-            Text('No printer connected. Tap Connect above.',
+            Text(context.l10n.printerConnectHint,
                 style: TextStyle(fontSize: 13, color: cs.onSurface.withValues(alpha: 0.5))),
           ],
         ],
@@ -447,7 +447,7 @@ class _StatusCard extends StatelessWidget {
           SizedBox(
               width: 110,
               child: Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey))),
-          Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+          Flexible(child: Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500))),
         ],
       );
 }
@@ -458,32 +458,16 @@ class _PaperWidthToggle extends StatelessWidget {
   const _PaperWidthToggle({required this.current, required this.onChanged});
 
   @override
-  Widget build(BuildContext context) => Row(
-        children: [58, 80].map((w) {
-          final active = current == w;
-          return GestureDetector(
-            onTap: () => onChanged(w),
-            child: Container(
-              margin: const EdgeInsets.only(left: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: active
-                    ? AppColors.primaryLight.withValues(alpha: 0.15)
-                    : Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: active ? AppColors.primaryLight : Theme.of(context).colorScheme.outlineVariant,
-                ),
-              ),
-              child: Text('$w mm',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.normal,
-                    color: active ? AppColors.primaryLight : null,
-                  )),
+  Widget build(BuildContext context) => Wrap(
+        spacing: 8,
+        children: [
+          for (final width in [58, 80])
+            ChoiceChip(
+              label: Text('$width mm'),
+              selected: current == width,
+              onSelected: (_) => onChanged(width),
             ),
-          );
-        }).toList(),
+        ],
       );
 }
 
@@ -542,13 +526,13 @@ class _BluetoothDeviceSheet extends StatelessWidget {
               children: [
                 const Icon(Icons.bluetooth_rounded, color: AppColors.primaryLight),
                 const SizedBox(width: 10),
-                const Text('Select Bluetooth Printer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(context.l10n.printerBluetoothPicker, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 const Spacer(),
                 IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
               ],
             ),
             const SizedBox(height: 4),
-            Text('Paired Bluetooth devices:', style: TextStyle(color: cs.onSurface.withValues(alpha: 0.6), fontSize: 13)),
+            Text(context.l10n.printerPairedDevices, style: TextStyle(color: cs.onSurface.withValues(alpha: 0.6), fontSize: 13)),
             const SizedBox(height: 8),
             ...devices.map((d) => ListTile(
                   leading: const Icon(Icons.print_rounded, color: AppColors.primaryLight),
@@ -592,7 +576,7 @@ class _UsbDeviceSheet extends StatelessWidget {
               children: [
                 const Icon(Icons.usb_rounded, color: AppColors.primaryLight),
                 const SizedBox(width: 10),
-                const Text('Select USB Printer', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(context.l10n.printerUsbPicker, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 const Spacer(),
                 IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
               ],

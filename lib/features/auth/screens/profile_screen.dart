@@ -1,3 +1,4 @@
+import '../../../core/utils/friendly_error.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -155,24 +156,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     // reached the cloud yet, not that anything here broke. The friendly
     // line adapts to what actually went wrong (offline vs. the free-tier
     // backend waking up vs. something else) instead of one generic guess.
+    final l10n = context.l10n;
     final message = result.success
-        ? result.summary
+        ? (result.rejected.isEmpty ? l10n.syncFinished : l10n.syncSomeNeedReview)
         : result.sessionExpired
-            ? 'Your session expired — log out and log back in to resume cloud sync'
-            : friendlyNetworkError(result.error ?? Exception('sync failed'));
+            ? l10n.syncSignInAgain
+            : friendlyErrorMessage(l10n, result.error);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(message),
-          if (!result.success && !result.sessionExpired && result.error != null)
-            if (technicalDetailForUi(result.error!, frame: result.errorDetail) case final detail?) ...[
-              const SizedBox(height: 4),
-              Text(detail, style: const TextStyle(fontSize: 11, color: Colors.white70)),
-            ],
-        ],
-      ),
+      content: Text(message),
       backgroundColor: !result.success
           // being offline is not an error the shop owner caused or must fix
           ? (result.error != null && isOfflineError(result.error!) ? AppColors.warning : AppColors.error)
@@ -211,13 +202,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   String _syncSubtitle() {
-    if (_syncingData) return 'Syncing…';
-    if (_lastSyncedAt == null) return 'Never synced';
-    final diff = DateTime.now().difference(_lastSyncedAt!);
-    if (diff.inMinutes < 1) return 'Last synced: just now';
-    if (diff.inMinutes < 60) return 'Last synced: ${diff.inMinutes}m ago';
-    if (diff.inHours < 24) return 'Last synced: ${diff.inHours}h ago';
-    return 'Last synced: ${diff.inDays}d ago';
+    final l10n = context.l10n;
+    if (_syncingData) return l10n.syncInProgress;
+    final lastSync = _lastSyncedAt;
+    return lastSync == null
+        ? l10n.syncNever
+        : l10n.lastSyncedAt(AppFormatters.formatDateTime(lastSync));
   }
 
   Future<void> _exportData() async {
@@ -265,7 +255,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(context.l10n.exportFailed('$e')),
+        content: Text(context.l10n.errGeneric),
         backgroundColor: context.colors.danger,
       ));
     } finally {
@@ -384,6 +374,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (confirm == true && mounted) {
       await performLogout(context);
     }
+  }
+
+  void _showHelp() {
+    final l10n = context.l10n;
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => FractionallySizedBox(
+        heightFactor: 0.78,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          children: [
+            Semantics(header: true, child: Text(l10n.helpSupport,
+                style: Theme.of(context).textTheme.headlineSmall)),
+            for (final (title, body) in [
+              (l10n.newBill, l10n.helpFirstBill),
+              (l10n.cloudSync, l10n.helpOfflineSync),
+              (l10n.backupRestore, l10n.helpBackup),
+            ]) ...[
+              const SizedBox(height: 20),
+              Semantics(header: true, child: Text(title,
+                  style: Theme.of(context).textTheme.titleMedium)),
+              const SizedBox(height: 6),
+              Text(body),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -526,15 +547,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                       _SettingsTile(
                         icon: Icons.cloud_sync_rounded,
-                        title: 'Cloud Sync',
+                        title: l10n.cloudSync,
                         subtitle: _syncSubtitle(),
                         onTap: _syncingData ? () {} : _syncDataNow,
                       ),
-                      if (_syncConflicts > 0)
-                        _SettingsTile(
+                      _SettingsTile(
                           icon: Icons.warning_amber_rounded,
-                          title: 'Sync issues ($_syncConflicts)',
-                          subtitle: '$_syncConflicts record(s) saved on this phone need attention (not accepted by the cloud)',
+                          title: l10n.syncIssuesTitle,
+                          subtitle: _syncConflicts > 0 ? l10n.syncIssueCount(_syncConflicts) : l10n.syncNoIssues,
                           color: AppColors.warning,
                           onTap: () async {
                             await context.push('/profile/sync-issues');
@@ -617,9 +637,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       _SettingsTile(
                         icon: Icons.help_outline_rounded,
                         title: l10n.helpSupport,
-                        onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(l10n.helpComingSoonShort)),
-                        ),
+                        onTap: _showHelp,
                       ),
                       _SettingsTile(
                         icon: Icons.logout_rounded,
