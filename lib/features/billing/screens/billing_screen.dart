@@ -103,6 +103,10 @@ class CartNotifier extends StateNotifier<List<CartItem>> {
 final cartProvider =
     StateNotifierProvider<CartNotifier, List<CartItem>>((ref) => CartNotifier());
 
+final _cartItemsById = Provider.autoDispose<Map<int?, CartItem>>((ref) => {
+      for (final line in ref.watch(cartProvider)) line.item.id: line,
+    });
+
 // ── BillingScreen ─────────────────────────────────────────────────────────────
 
 /// In-memory snapshot of the per-bill settings that live in the screen state
@@ -148,6 +152,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
 
   List<Item> _allItems = [];
   List<Item> _filteredItems = [];
+  final _searchFields = <Item, List<String>>{};
+  final _categoryCounts = <String, int>{};
+  List<String> _uniqueCategories = [];
   // _allItems.isEmpty used to double as "still loading" for _buildItemArea's
   // spinner check — which meant a shop with a genuinely empty catalog never
   // stopped showing the spinner, since _allItems stays empty forever once
@@ -270,26 +277,44 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     if (mounted) {
       setState(() {
         _allItems = items;
-        _filteredItems = List.from(items);
+        _searchFields.clear();
+        _categoryCounts.clear();
+        for (final item in items) {
+          _searchFields[item] = [
+            item.name.toLowerCase(),
+            if (item.sku != null) item.sku!.toLowerCase(),
+            if (item.barcode != null) item.barcode!.toLowerCase(),
+            for (final alias in item.aliases) alias.toLowerCase(),
+          ];
+          final category = item.category;
+          if (category != null && category.isNotEmpty) {
+            _categoryCounts.update(category, (count) => count + 1,
+                ifAbsent: () => 1);
+          }
+        }
+        _uniqueCategories = _categoryCounts.keys.toList()..sort();
+        _applyItemFilter();
         _isLoadingItems = false;
       });
     }
   }
 
-  void _filterItems() {
-    final lower = _searchCtrl.text.trim().toLowerCase();
-    setState(() {
-      _filteredItems = _allItems.where((p) {
-        final matchSearch = lower.isEmpty ||
-            p.name.toLowerCase().contains(lower) ||
-            (p.sku?.toLowerCase().contains(lower) ?? false) ||
-            (p.barcode?.toLowerCase().contains(lower) ?? false) ||
-            p.aliases.any((a) => a.toLowerCase().contains(lower));
-        final matchCat =
-            _selectedCategory == null || p.category == _selectedCategory;
-        return matchSearch && matchCat;
-      }).toList();
-    });
+  void _filterItems() => setState(_applyItemFilter);
+
+  void _applyItemFilter() {
+    final query = _searchCtrl.text.trim().toLowerCase();
+    final category = _selectedCategory;
+    if (query.isEmpty && category == null) {
+      _filteredItems = _allItems;
+      return;
+    }
+    _filteredItems = [
+      for (final item in _allItems)
+        if ((category == null || item.category == category) &&
+            (query.isEmpty ||
+                _searchFields[item]!.any((field) => field.contains(query))))
+          item,
+    ];
   }
 
   Future<void> _scanAndAddToCart() async {
@@ -1008,18 +1033,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     }
   }
 
-  List<String> get _uniqueCategories {
-    final cats = _allItems
-        .where((p) => p.category?.isNotEmpty == true)
-        .map((p) => p.category!)
-        .toSet()
-        .toList()
-      ..sort();
-    return cats;
-  }
-
-  int _categoryCount(String cat) =>
-      _allItems.where((p) => p.category == cat).length;
+  int _categoryCount(String cat) => _categoryCounts[cat] ?? 0;
 
   Future<void> _toggleView() async {
     final next = !_isGridView;
@@ -1071,35 +1085,29 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       if (next.isEmpty) ref.read(cartVoiceOriginProvider.notifier).state = false;
     });
 
-    final cart = ref.watch(cartProvider);
+    final hasCart = ref.watch(cartProvider.select((cart) => cart.isNotEmpty));
     final pttRecording = ref.watch(pttRecordingProvider);
     final partialTranscript = ref.watch(pttPartialTranscriptProvider);
     final showPttOverlay = pttRecording || _isPttProcessing;
-    final totals = _totals(cart);
-    final subtotal = Money.fromPaise(totals.subtotal);
-    final discount = Money.fromPaise(totals.discount);
-    final gst = Money.fromPaise(totals.gst);
-    final total = Money.fromPaise(totals.grandTotal);
-    final cartQtyMap = {for (final c in cart) c.item.id!: c.quantity};
-    final cartOverrideMap = {
-      for (final c in cart)
-        if (c.overridePrice != null) c.item.id!: c.overridePrice!
-    };
 
     return PopScope(
-      canPop: cart.isEmpty,
+      canPop: !hasCart,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _attemptLeave();
       },
       child: Scaffold(
-      bottomNavigationBar: cart.isEmpty
-          ? null
-          : _buildStickySummary(
-              cart: cart,
-              subtotal: subtotal,
-              gst: gst,
-              discount: discount,
-              total: total),
+      bottomNavigationBar: hasCart
+          ? Consumer(builder: (_, ref, __) {
+              final cart = ref.watch(cartProvider);
+              final totals = _totals(cart);
+              return _buildStickySummary(
+                cart: cart,
+                gst: Money.fromPaise(totals.gst),
+                discount: Money.fromPaise(totals.discount),
+                total: Money.fromPaise(totals.grandTotal),
+              );
+            })
+          : null,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1111,15 +1119,15 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
               Expanded(
                 child: CustomScrollView(
                   slivers: [
-                    SliverToBoxAdapter(child: _buildTopBlock(cart)),
-                    ..._itemSlivers(cartQtyMap, cartOverrideMap),
+                    SliverToBoxAdapter(child: _buildTopBlock(hasCart)),
+                    ..._itemSlivers(),
                   ],
                 ),
               )
             else ...[
-              _buildTopBlock(cart),
+              _buildTopBlock(hasCart),
               // ── Item list / grid ─────────────────────────────────────────
-              Expanded(child: _buildItemArea(cartQtyMap, cartOverrideMap)),
+              Expanded(child: _buildItemArea()),
             ],
             // ── PTT live transcript + AI processing overlay ───────────────────
             AnimatedSwitcher(
@@ -1145,13 +1153,13 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     ));
   }
 
-  Widget _buildTopBlock(List<CartItem> cart) {
+  Widget _buildTopBlock(bool hasCart) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         // ── Header ───────────────────────────────────────────────────────
-        _buildHeader(cart),
+        _buildHeader(hasCart),
         const SizedBox(height: 16),
         // ── Search bar ───────────────────────────────────────────────────
         _buildSearchBar(),
@@ -1170,10 +1178,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
 
   /// Slivers for the large-text layout: same cards and delegates as
   /// [_buildItemArea], built lazily.
-  List<Widget> _itemSlivers(Map<int, int> cartQtyMap, Map<int, double> cartOverrideMap) {
+  List<Widget> _itemSlivers() {
     final showsList = !_isLoadingItems && _allItems.isNotEmpty && _filteredItems.isNotEmpty;
     if (!showsList) {
-      return [SliverToBoxAdapter(child: SizedBox(height: 280, child: _buildItemArea(cartQtyMap, cartOverrideMap)))];
+      return [SliverToBoxAdapter(child: SizedBox(height: 280, child: _buildItemArea()))];
     }
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
     const pad = EdgeInsets.fromLTRB(16, 4, 16, 8);
@@ -1190,15 +1198,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
             ),
             delegate: SliverChildBuilderDelegate(
               (_, i) {
-                final p = _filteredItems[i];
-                return ItemGridCard(
-                  item: p,
-                  cartQty: cartQtyMap[p.id] ?? 0,
-                  overridePrice: cartOverrideMap[p.id],
-                  onIncrease: () => _increaseQty(p),
-                  onDecrease: () => _decreaseQty(p),
-                  onEditPrice: () => _editItemPrice(p),
-                );
+                return _buildCatalogueItem(_filteredItems[i], grid: true);
               },
               childCount: _filteredItems.length,
             ),
@@ -1212,15 +1212,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
         sliver: SliverList(
           delegate: SliverChildBuilderDelegate(
             (_, i) {
-              final p = _filteredItems[i];
-              return ItemListTile(
-                item: p,
-                cartQty: cartQtyMap[p.id] ?? 0,
-                overridePrice: cartOverrideMap[p.id],
-                onIncrease: () => _increaseQty(p),
-                onDecrease: () => _decreaseQty(p),
-                onEditPrice: () => _editItemPrice(p),
-              );
+              return _buildCatalogueItem(_filteredItems[i], grid: false);
             },
             childCount: _filteredItems.length,
           ),
@@ -1231,7 +1223,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
 
   // ── Header ──────────────────────────────────────────────────────────────────
 
-  Widget _buildHeader(List<CartItem> cart) {
+  Widget _buildHeader(bool hasCart) {
     final c = context.colors;
     final l10n = context.l10n;
     return Padding(
@@ -1255,7 +1247,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
               ),
             ),
           ),
-          if (cart.isNotEmpty)
+          if (hasCart)
             IconButton(
               icon: Icon(Icons.delete_sweep_rounded,
                   color: c.danger.withValues(alpha: 0.8), size: 22),
@@ -1446,8 +1438,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
 
   // ── Item area ────────────────────────────────────────────────────────────
 
-  Widget _buildItemArea(
-      Map<int, int> cartQtyMap, Map<int, double> cartOverrideMap) {
+  Widget _buildItemArea() {
     if (_isLoadingItems) {
       return const Center(
         child: CircularProgressIndicator(color: AppColors.primaryLight),
@@ -1512,15 +1503,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
         ),
         itemCount: _filteredItems.length,
         itemBuilder: (_, i) {
-          final p = _filteredItems[i];
-          return ItemGridCard(
-            item: p,
-            cartQty: cartQtyMap[p.id] ?? 0,
-            overridePrice: cartOverrideMap[p.id],
-            onIncrease: () => _increaseQty(p),
-            onDecrease: () => _decreaseQty(p),
-            onEditPrice: () => _editItemPrice(p),
-          );
+          return _buildCatalogueItem(_filteredItems[i], grid: true);
         },
       );
     }
@@ -1529,24 +1512,43 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
       itemCount: _filteredItems.length,
       itemBuilder: (_, i) {
-        final p = _filteredItems[i];
-        return ItemListTile(
-          item: p,
-          cartQty: cartQtyMap[p.id] ?? 0,
-          overridePrice: cartOverrideMap[p.id],
-          onIncrease: () => _increaseQty(p),
-          onDecrease: () => _decreaseQty(p),
-          onEditPrice: () => _editItemPrice(p),
-        );
+        return _buildCatalogueItem(_filteredItems[i], grid: false);
       },
     );
   }
 
   // ── Sticky summary ──────────────────────────────────────────────────────────
 
+  Widget _buildCatalogueItem(Item item, {required bool grid}) {
+    return Consumer(
+      key: ValueKey(item.id),
+      builder: (_, ref, __) {
+        final line = ref.watch(_cartItemsById.select((items) => items[item.id]));
+        final quantity = line?.quantity ?? 0;
+        final price = line?.overridePrice;
+        return grid
+            ? ItemGridCard(
+                item: item,
+                cartQty: quantity,
+                overridePrice: price,
+                onIncrease: () => _increaseQty(item),
+                onDecrease: () => _decreaseQty(item),
+                onEditPrice: () => _editItemPrice(item),
+              )
+            : ItemListTile(
+                item: item,
+                cartQty: quantity,
+                overridePrice: price,
+                onIncrease: () => _increaseQty(item),
+                onDecrease: () => _decreaseQty(item),
+                onEditPrice: () => _editItemPrice(item),
+              );
+      },
+    );
+  }
+
   Widget _buildStickySummary({
     required List<CartItem> cart,
-    required double subtotal,
     required double gst,
     required double discount,
     required double total,
@@ -1554,7 +1556,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     final bottomPad = MediaQuery.of(context).padding.bottom;
     final c = context.colors;
     final l10n = context.l10n;
-    final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
