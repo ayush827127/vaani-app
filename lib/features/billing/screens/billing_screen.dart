@@ -153,6 +153,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
   List<Item> _allItems = [];
   List<Item> _filteredItems = [];
   final _searchFields = <Item, List<String>>{};
+  final _catalogueRevision = ValueNotifier(0);
   final _categoryCounts = <String, int>{};
   List<String> _uniqueCategories = [];
   // _allItems.isEmpty used to double as "still loading" for _buildItemArea's
@@ -299,7 +300,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     }
   }
 
-  void _filterItems() => setState(_applyItemFilter);
+  void _filterItems() {
+    _applyItemFilter();
+    _catalogueRevision.value++;
+  }
 
   void _applyItemFilter() {
     final query = _searchCtrl.text.trim().toLowerCase();
@@ -1064,6 +1068,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       ..paymentMode = _paymentMode;
     _tts.stop();
     _searchCtrl.dispose();
+    _catalogueRevision.dispose();
     super.dispose();
   }
 
@@ -1108,7 +1113,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
               );
             })
           : null,
-      body: SafeArea(
+      body: ValueListenableBuilder<int>(
+        valueListenable: _catalogueRevision,
+        builder: (context, _, __) => SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -1149,6 +1156,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
             ),
           ],
         ),
+      ),
       ),
     ));
   }
