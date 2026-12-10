@@ -117,6 +117,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen>
         title: Text(cust.name),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           onPressed: () => context.pop(),
         ),
         actions: [
@@ -131,6 +132,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           indicatorColor: AppColors.primaryLight,
           labelColor: AppColors.primaryLight,
           unselectedLabelColor: c.textSecondary,
@@ -411,8 +414,10 @@ class _BalanceCard extends StatelessWidget {
     const dueColor = Color(0xFFFF6B00);
 
     Widget row(String label, double value, Color color, {bool emphasize = false}) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      return Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 12,
+        runSpacing: 4,
         children: [
           Text(label,
               style: TextStyle(

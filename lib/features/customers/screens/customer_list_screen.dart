@@ -268,6 +268,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
         titleSpacing: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           // Pop when there's a real stack entry to return to (pushed from
           // Home/the drawer); only go('/home') when there genuinely isn't
           // one — reached directly via the bottom nav's Customers tab.
@@ -322,6 +323,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _showAddCustomer,
+        tooltip: l10n.addCustomer,
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         shape: const CircleBorder(),
@@ -334,8 +336,12 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
           ],
         ),
       ),
-      body: Column(
-        children: [
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverList.list(children: [
           // Key ledger figures, computed over every customer (not just the
           // ones currently searched/filtered) — tapping one jumps to that
           // group.
@@ -385,6 +391,7 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
                     ? null
                     : IconButton(
                         icon: Icon(Icons.close_rounded, color: c.textHint, size: 20),
+                        tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
                         onPressed: () {
                           _searchCtrl.clear();
                           setState(() => _query = '');
@@ -403,20 +410,18 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            height: 36,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                for (final f in LedgerFilter.values) ...[
+                for (final filter in LedgerFilter.values)
                   _FilterChip(
-                    label: '${_filterLabel(f)} (${countFor(f)})',
-                    active: _filter == f,
-                    onTap: () => setState(() => _filter = f),
+                    label: '${_filterLabel(filter)} (${countFor(filter)})',
+                    active: _filter == filter,
+                    onTap: () => setState(() => _filter = filter),
                   ),
-                  const SizedBox(width: 8),
-                ],
               ],
             ),
           ),
@@ -436,77 +441,52 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
                         color: c.textPrimary),
                   ),
                 ),
-                PopupMenuButton<LedgerSort>(
-                  onSelected: (s) => setState(() => _sort = s),
-                  itemBuilder: _sortItems,
+              ],
+            ),
+          ),
+            ]),
+            if (_isLoading)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (visible.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    child: Row(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(_sortLabel(_sort),
-                            style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primaryLight)),
-                        const Icon(Icons.arrow_drop_down_rounded,
-                            size: 20, color: AppColors.primaryLight),
+                        Icon(Icons.people_outline_rounded, size: 48, color: c.textHint),
+                        const SizedBox(height: 14),
+                        Text(_all.isEmpty ? l10n.noCustomersYet : l10n.noCustomersFound,
+                            textAlign: TextAlign.center),
+                        if (_all.isEmpty)
+                          TextButton.icon(
+                            onPressed: _showAddCustomer,
+                            icon: const Icon(Icons.person_add_rounded),
+                            label: Text(l10n.addCustomer),
+                          ),
                       ],
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator(color: AppColors.primaryLight))
-                : visible.isEmpty
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.people_outline_rounded, size: 60, color: c.textHint),
-                            const SizedBox(height: 14),
-                            Text(
-                              _all.isEmpty ? l10n.noCustomersYet : l10n.noCustomersFound,
-                              style: TextStyle(color: c.textSecondary),
-                            ),
-                            if (_all.isEmpty) ...[
-                              const SizedBox(height: 20),
-                              ElevatedButton.icon(
-                                onPressed: _showAddCustomer,
-                                icon: const Icon(Icons.person_add_rounded),
-                                label: Text(l10n.addCustomer),
-                                // See the matching note in inventory_screen's
-                                // _buildEmptyState — the app theme defaults
-                                // every ElevatedButton to full width, which
-                                // looks wrong for a centered empty-state CTA.
-                                style: ElevatedButton.styleFrom(
-                                  minimumSize: Size.zero,
-                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _load,
-                        child: ListView.separated(
-                          // Bottom padding keeps the last card clear of the
-                          // floating Add button.
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
-                          itemCount: visible.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
-                          itemBuilder: (_, i) => _CustomerCard(
-                            customer: visible[i],
-                            onReturn: _load,
-                          ),
-                        ),
-                      ),
-          ),
-        ],
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 96),
+                sliver: SliverList.builder(
+                  itemCount: visible.length,
+                  itemBuilder: (_, i) => Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _CustomerCard(customer: visible[i], onReturn: _load),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -594,29 +574,12 @@ class _FilterChip extends StatelessWidget {
   const _FilterChip({required this.label, required this.active, required this.onTap});
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: active ? AppColors.primaryLight : c.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: active ? AppColors.primaryLight : c.inputBorder),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: active ? Colors.white : c.textPrimary),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ChoiceChip(
+        label: Text(label),
+        selected: active,
+        onSelected: (_) => onTap(),
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+      );
 }
 
 class _CustomerCard extends StatelessWidget {
@@ -720,8 +683,8 @@ class _CustomerCard extends StatelessWidget {
                           children: [
                             Icon(Icons.phone_rounded, size: 12, color: c.textHint),
                             const SizedBox(width: 5),
-                            Text(customer.phone!,
-                                style: TextStyle(color: c.textSecondary, fontSize: 12)),
+                            Flexible(child: Text(customer.phone!,
+                                style: TextStyle(color: c.textSecondary, fontSize: 12))),
                           ],
                         ),
                       ],
@@ -741,13 +704,14 @@ class _CustomerCard extends StatelessWidget {
                           ),
                         ],
                       ),
+                      if (balance != null) ...[
+                        const SizedBox(height: 8),
+                        balance,
+                      ],
                     ],
                   ),
                 ),
-                if (balance != null) ...[
-                  const SizedBox(width: 8),
-                  balance,
-                ],
+
                 const SizedBox(width: 4),
                 Icon(Icons.chevron_right_rounded, size: 22, color: c.textHint),
               ],

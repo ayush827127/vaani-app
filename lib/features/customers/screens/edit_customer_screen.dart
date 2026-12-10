@@ -77,10 +77,10 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
           _imageRemoved = false;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(context.l10n.couldNotPickImage('$e')),
+          content: Text(context.l10n.errGeneric),
           backgroundColor: context.colors.danger,
         ));
       }
@@ -190,11 +190,11 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
 
     try {
       await repo.updateCustomer(updated);
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(context.l10n.errorGeneric('$e')),
+        content: Text(context.l10n.errGeneric),
         backgroundColor: context.colors.danger,
       ));
       return;

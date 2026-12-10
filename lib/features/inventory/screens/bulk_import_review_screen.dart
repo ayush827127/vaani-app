@@ -1,3 +1,4 @@
+import '../../../l10n/l10n_extensions.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_colors.dart';
@@ -64,7 +65,7 @@ class _BulkImportReviewScreenState extends State<BulkImportReviewScreen> {
   Widget build(BuildContext context) {
     final c = context.colors;
     return Scaffold(
-      appBar: AppBar(title: const Text('Review Import')),
+      appBar: AppBar(title: Text(context.l10n.inventoryReviewImport)),
       body: Column(
         children: [
           Padding(
@@ -128,7 +129,7 @@ class _BulkImportReviewScreenState extends State<BulkImportReviewScreen> {
                     ? const SizedBox(
                         width: 22, height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                    : Text('Import $_selectedNewCount Item${_selectedNewCount == 1 ? '' : 's'}'),
+                    : Text(context.l10n.inventoryImportCount(_selectedNewCount)),
               ),
             ),
           ),

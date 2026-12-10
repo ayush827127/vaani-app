@@ -456,16 +456,16 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Bulk Import Items',
+              Text(context.l10n.inventoryBulkImport,
                   style: TextStyle(fontFamily: 'Poppins', fontSize: 18, fontWeight: FontWeight.bold, color: c.textPrimary)),
               const SizedBox(height: 4),
-              Text('Add many items at once from a spreadsheet.',
+              Text(context.l10n.inventoryBulkImportHint,
                   style: TextStyle(color: c.textSecondary, fontSize: 13)),
               const SizedBox(height: 16),
               ListTile(
                 leading: Icon(Icons.description_outlined, color: AppColors.primaryLight),
-                title: const Text('Download Template'),
-                subtitle: const Text('An Excel sheet with the right columns'),
+                title: Text(context.l10n.inventoryDownloadTemplate),
+                subtitle: Text(context.l10n.inventoryTemplateHint),
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   _downloadBulkImportTemplate();
@@ -473,8 +473,8 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
               ),
               ListTile(
                 leading: Icon(Icons.upload_file_rounded, color: AppColors.primaryLight),
-                title: const Text('Upload Filled Sheet'),
-                subtitle: const Text('Review before anything is added'),
+                title: Text(context.l10n.inventoryUploadSheet),
+                subtitle: Text(context.l10n.inventoryUploadHint),
                 onTap: () {
                   Navigator.pop(sheetCtx);
                   _uploadBulkImportSheet();
@@ -503,7 +503,7 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
       debugPrint('[InventoryScreen] template generation failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not create the template: $e'), backgroundColor: context.colors.danger),
+          SnackBar(content: Text(context.l10n.errGeneric), backgroundColor: context.colors.danger),
         );
       }
     }
@@ -549,7 +549,7 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
       debugPrint('[InventoryScreen] bulk import failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not read that file: $e'), backgroundColor: context.colors.danger),
+          SnackBar(content: Text(context.l10n.errGeneric), backgroundColor: context.colors.danger),
         );
       }
     }

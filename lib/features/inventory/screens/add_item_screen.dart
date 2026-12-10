@@ -161,10 +161,10 @@ class _AddItemScreenState extends State<AddItemScreen> {
           _images.add(_GalleryEntry(imagePath: dest));
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(context.l10n.couldNotPickImage('$e')),
+          content: Text(context.l10n.errGeneric),
           backgroundColor: context.colors.danger,
         ));
       }
@@ -387,7 +387,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
       if (_category != null) {
         await getIt<CategoryRepository>().addCategory(_shopId, _category!);
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(

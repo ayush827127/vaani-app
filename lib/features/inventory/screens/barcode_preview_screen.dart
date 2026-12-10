@@ -91,10 +91,10 @@ class _BarcodePreviewScreenState extends State<BarcodePreviewScreen> {
           return pdf.save();
         },
       );
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Print failed: $e')),
+          SnackBar(content: Text(context.l10n.errGeneric)),
         );
       }
     } finally {
