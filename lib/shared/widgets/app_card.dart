@@ -37,7 +37,7 @@ class MetricCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: TextStyle(fontSize: 12, color: c.textSecondary)),
+              Expanded(child: Text(title, style: TextStyle(fontSize: 12, color: c.textSecondary))),
               if (icon != null)
                 Icon(icon, size: 18, color: accentColor ?? AppColors.primaryLight),
             ],

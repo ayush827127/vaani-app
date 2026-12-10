@@ -27,6 +27,8 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProviderStateMixin {
   int _shopId = 1;
   bool _isLoading = true;
+  bool _loadFailed = false;
+  int _loadRequest = 0;
   late final TabController _tabController;
 
   String _period = 'This Month'; // Today | This Week | This Month | Custom Range
@@ -96,52 +98,64 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final prefs = await SharedPreferences.getInstance();
-    _shopId = prefs.getInt(AppConstants.keyShopId) ?? 1;
-
-    final reportRepo = getIt<ReportRepository>();
-    final itemRepo = getIt<ItemRepository>();
-    final customerRepo = getIt<CustomerRepository>();
-    final paymentRepo = getIt<PaymentTransactionRepository>();
-
-    final (start, end) = _dateRange();
-    final (prevStart, prevEnd) = _previousDateRange(start, end);
-
-    final summary = await reportRepo.getPeriodSales(_shopId, start, end);
-    final prevSummary = await reportRepo.getPeriodSales(_shopId, prevStart, prevEnd);
-    final topItems = await reportRepo.getTopItems(_shopId, start, end, limit: 10);
-    final dailySales = await reportRepo.getDailySales(_shopId, start, end);
-    final categorySales = await reportRepo.getCategorySales(_shopId, start, end);
-    final lowStockItems = await itemRepo.getLowStockItems(_shopId);
-    final collections = await paymentRepo.getPeriodCollections(_shopId, start, end);
-    final paymentModes = await paymentRepo.getPaymentModeBreakdown(_shopId, start, end);
-    final recentPayments = await paymentRepo.getRecentByShop(
-      _shopId,
-      types: const ['bill_payment', 'outstanding_collection', 'advance_deposit'],
-      limit: 8,
-    );
-    final allCustomers = await customerRepo.getAllCustomers(_shopId);
-    final topCustomers = await reportRepo.getTopCustomers(_shopId, start, end, limit: 10);
-
-    if (!mounted) return;
+    final request = ++_loadRequest;
     setState(() {
-      _summary = summary;
-      _prevSummary = prevSummary;
-      _topItems = topItems;
-      _dailySales = dailySales;
-      _categorySales = categorySales;
-      _lowStockItems = lowStockItems;
-      _collections = collections;
-      _paymentModeBreakdown = paymentModes;
-      _recentPayments = recentPayments;
-      _allCustomers = allCustomers;
-      _customersById = {for (final c in allCustomers) if (c.id != null) c.id!: c};
-      _ledgerSummary = summarize(allCustomers);
-      _topCustomers = topCustomers;
-      _showAllTopItems = false;
-      _isLoading = false;
+      _isLoading = true;
+      _loadFailed = false;
     });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _shopId = prefs.getInt(AppConstants.keyShopId) ?? 1;
+
+      final reportRepo = getIt<ReportRepository>();
+      final itemRepo = getIt<ItemRepository>();
+      final customerRepo = getIt<CustomerRepository>();
+      final paymentRepo = getIt<PaymentTransactionRepository>();
+
+      final (start, end) = _dateRange();
+      final (prevStart, prevEnd) = _previousDateRange(start, end);
+
+      final summary = await reportRepo.getPeriodSales(_shopId, start, end);
+      final prevSummary = await reportRepo.getPeriodSales(_shopId, prevStart, prevEnd);
+      final topItems = await reportRepo.getTopItems(_shopId, start, end, limit: 10);
+      final dailySales = await reportRepo.getDailySales(_shopId, start, end);
+      final categorySales = await reportRepo.getCategorySales(_shopId, start, end);
+      final lowStockItems = await itemRepo.getLowStockItems(_shopId);
+      final collections = await paymentRepo.getPeriodCollections(_shopId, start, end);
+      final paymentModes = await paymentRepo.getPaymentModeBreakdown(_shopId, start, end);
+      final recentPayments = await paymentRepo.getRecentByShop(
+        _shopId,
+        types: const ['bill_payment', 'outstanding_collection', 'advance_deposit'],
+        limit: 8,
+      );
+      final allCustomers = await customerRepo.getAllCustomers(_shopId);
+      final topCustomers = await reportRepo.getTopCustomers(_shopId, start, end, limit: 10);
+
+      if (!mounted || request != _loadRequest) return;
+      setState(() {
+        _summary = summary;
+        _prevSummary = prevSummary;
+        _topItems = topItems;
+        _dailySales = dailySales;
+        _categorySales = categorySales;
+        _lowStockItems = lowStockItems;
+        _collections = collections;
+        _paymentModeBreakdown = paymentModes;
+        _recentPayments = recentPayments;
+        _allCustomers = allCustomers;
+        _customersById = {for (final c in allCustomers) if (c.id != null) c.id!: c};
+        _ledgerSummary = summarize(allCustomers);
+        _topCustomers = topCustomers;
+        _showAllTopItems = false;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _loadRequest) return;
+      setState(() {
+        _isLoading = false;
+        _loadFailed = true;
+      });
+    }
   }
 
   int get _newCustomersInPeriod {
@@ -258,33 +272,20 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
           const SizedBox(width: 8),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(46),
-          child: Container(
-            color: c.surface,
-            child: TabBar(
-              controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              indicatorColor: AppColors.primaryLight,
-              labelColor: AppColors.primaryLight,
-              unselectedLabelColor: c.textSecondary,
-              labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-              unselectedLabelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-              tabs: [
-                Tab(text: l10n.tabOverview),
-                Tab(text: l10n.tabSales),
-                Tab(text: l10n.tabItems),
-                Tab(text: l10n.tabPayments),
-                Tab(text: l10n.tabCustomers),
-                Tab(text: l10n.tabInsights),
-              ],
-            ),
+          preferredSize: Size.fromHeight(
+            MediaQuery.textScalerOf(context).scale(24).clamp(52.0, 72.0).toDouble(),
           ),
+          child: _reportNavigation(l10n, c),
         ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primaryLight))
-          : TabBarView(
+          : _loadFailed
+              ? Center(child: TextButton(
+                  onPressed: _loadData,
+                  child: Text('${l10n.errGeneric} ${l10n.retryLabel}', textAlign: TextAlign.center),
+                ))
+              : TabBarView(
               controller: _tabController,
               children: [
                 _buildOverviewTab(),
@@ -333,8 +334,10 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: isLast ? null : BoxDecoration(border: Border(bottom: BorderSide(color: c.divider))),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(label, style: TextStyle(color: c.textSecondary, fontSize: 13)),
-        Text(value, style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
+        Expanded(child: Text(label, style: TextStyle(color: c.textSecondary, fontSize: 13))),
+        const SizedBox(width: 12),
+        Flexible(child: Text(value, textAlign: TextAlign.end,
+            style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w700))),
       ]),
     );
   }
@@ -351,18 +354,60 @@ class _ReportsScreenState extends State<ReportsScreen> with SingleTickerProvider
     );
   }
 
-  Widget _metricPairs(List<Widget> cards) {
-    final rows = <Widget>[];
-    for (var i = 0; i < cards.length; i += 2) {
-      rows.add(Row(children: [
-        Expanded(child: cards[i]),
-        const SizedBox(width: 12),
-        Expanded(child: i + 1 < cards.length ? cards[i + 1] : const SizedBox()),
-      ]));
-      if (i + 2 < cards.length) rows.add(const SizedBox(height: 12));
+  Widget _reportNavigation(AppLocalizations l10n, AppSemanticColors c) {
+    final labels = [
+      l10n.tabOverview, l10n.tabSales, l10n.tabItems,
+      l10n.tabPayments, l10n.tabCustomers, l10n.tabInsights,
+    ];
+    final compact = MediaQuery.sizeOf(context).width < 640 ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    if (!compact) {
+      return TabBar(
+        controller: _tabController,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        tabs: [for (final label in labels) Tab(text: label)],
+      );
     }
-    return Column(children: rows);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: AnimatedBuilder(
+        animation: _tabController,
+        builder: (context, _) => DropdownButton<int>(
+          isExpanded: true,
+          itemHeight: null,
+          value: _tabController.index,
+          dropdownColor: c.surface,
+          onChanged: (index) {
+            if (index != null) _tabController.animateTo(index);
+          },
+          items: [
+            for (var i = 0; i < labels.length; i++)
+              DropdownMenuItem(
+                value: i,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(labels[i]),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
+
+  Widget _metricPairs(List<Widget> cards) => LayoutBuilder(
+        builder: (context, constraints) {
+          final scale = MediaQuery.textScalerOf(context).scale(1);
+          final columns = (constraints.maxWidth / (155 * scale)).floor().clamp(1, 3);
+          final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [for (final card in cards) SizedBox(width: width, child: card)],
+          );
+        },
+      );
 
   Widget _buildMoneyAtGlanceCard(AppSemanticColors c, AppLocalizations l10n) {
     return _cardWrap(c, child: Column(

@@ -17,22 +17,19 @@ class AIManagerScreen extends StatefulWidget {
 }
 
 class _AIManagerScreenState extends State<AIManagerScreen> {
-  static String _billsText(int n) => '$n ${n == 1 ? 'bill' : 'bills'}';
-
   final _messageCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _isTyping = false;
   int _shopId = 1;
-  String _ownerName = '';
 
-  List<String> _suggestions(AppLocalizations l10n) => [
-    l10n.aiSuggestionTopSeller,
-    l10n.aiSuggestionRestock,
-    l10n.aiSuggestionProfit,
-    l10n.aiSuggestionBillCount,
-    l10n.aiSuggestionBestCustomer,
-    l10n.aiSuggestionWeekSales,
+  List<(String, String)> _suggestions(AppLocalizations l10n) => [
+    (l10n.aiSuggestionTopSeller, 'what sold most'),
+    (l10n.aiSuggestionRestock, 'restock'),
+    (l10n.aiSuggestionProfit, 'profit today'),
+    (l10n.aiSuggestionBillCount, 'bill count'),
+    (l10n.aiSuggestionBestCustomer, 'best customer'),
+    (l10n.aiSuggestionWeekSales, 'this week'),
   ];
 
   @override
@@ -48,16 +45,20 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
     if (!mounted) return;
     final firstName = (shop?.ownerName ?? '').split(' ').first.trim();
     setState(() {
-      _ownerName = firstName.isNotEmpty ? firstName : 'there';
       _messages.add(_ChatMessage(
-        text: context.l10n.aiGreeting(_ownerName),
+        text: firstName.isEmpty ? context.l10n.aiReady : context.l10n.aiGreeting(firstName),
         isAI: true,
       ));
     });
   }
 
-  Future<void> _sendMessage(String text) async {
-    if (text.trim().isEmpty) return;
+  Future<void> _sendMessage(String text, {String? intent}) async {
+    if (text.trim().isEmpty || _isTyping) return;
+    final l10n = context.l10n;
+    final normalized = text.trim().toLowerCase();
+    final matched = _suggestions(l10n)
+        .where((suggestion) => suggestion.$1.toLowerCase() == normalized)
+        .firstOrNull;
     _messageCtrl.clear();
 
     setState(() {
@@ -67,7 +68,12 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
     _scrollToBottom();
 
     await Future.delayed(const Duration(milliseconds: 500));
-    final response = await _processQuery(text.toLowerCase());
+    String response;
+    try {
+      response = await _processQuery(intent ?? matched?.$2 ?? normalized, l10n);
+    } catch (_) {
+      response = l10n.errGeneric;
+    }
 
     if (!mounted) return;
     setState(() {
@@ -77,7 +83,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
     _scrollToBottom();
   }
 
-  Future<String> _processQuery(String query) async {
+  Future<String> _processQuery(String query, AppLocalizations l10n) async {
     final db = await DatabaseHelper.instance.database;
     final today = DateTime.now().toIso8601String().substring(0, 10);
     final thisMonth = '${DateTime.now().year}-${DateTime.now().month.toString().padLeft(2, '0')}';
@@ -91,8 +97,8 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
         WHERE i.shop_id = ? AND DATE(i.created_at) = ? AND i.deleted_at IS NULL AND i.status != 'cancelled'
         GROUP BY p.id ORDER BY qty DESC LIMIT 1
       ''', [_shopId, today]);
-      if (result.isEmpty) return '📦 No sales recorded today yet. Start your first bill!';
-      return '📦 Your best seller today is **${result.first['name']}** with ${result.first['qty']} units sold. Keep it well stocked!';
+      if (result.isEmpty) return l10n.aiNoSales;
+      return l10n.aiTopSellerResult("${result.first['name']}", "${result.first['qty']}");
     }
 
     // SALES_TODAY
@@ -103,7 +109,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
       ''', [_shopId, today]);
       final total = (result.first['total'] as num).toDouble();
       final bills = result.first['bills'] as int;
-      return '💰 You\'ve made ${AppFormatters.formatCurrency(total.toDouble())} today across ${_billsText(bills)}. ${total > 5000 ? '🚀 Great day!' : 'Keep going!'}';
+      return l10n.aiSalesTodayResult(AppFormatters.formatCurrency(total), bills);
     }
 
     // PROFIT_TODAY
@@ -118,7 +124,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
           as profit
       ''', [_shopId, today, _shopId, today]);
       final profit = (result.first['profit'] as num).toDouble();
-      return '🟢 Today\'s estimated profit is ${AppFormatters.formatCurrency(profit.toDouble())}. Great going, $_ownerName!';
+      return l10n.aiProfitResult(AppFormatters.formatCurrency(profit));
     }
 
     // SALES_WEEK
@@ -131,7 +137,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
       final total = (result.first['total'] as num).toDouble();
       final bills = result.first['bills'] as int;
       final avg = bills > 0 ? total / 7 : 0;
-      return '📈 This week\'s sales total is ${AppFormatters.formatCurrency(total.toDouble())} across ${_billsText(bills)}. That\'s ${AppFormatters.formatCurrency(avg.toDouble())} per day on average.';
+      return l10n.aiWeekResult(AppFormatters.formatCurrency(total), bills, AppFormatters.formatCurrency(avg.toDouble()));
     }
 
     // SALES_MONTH
@@ -143,7 +149,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
       ''', [_shopId, thisMonth]);
       final total = (result.first['total'] as num).toDouble();
       final bills = result.first['bills'] as int;
-      return '📊 This month\'s sales: ${AppFormatters.formatCurrency(total.toDouble())} in ${_billsText(bills)}.';
+      return l10n.aiMonthResult(AppFormatters.formatCurrency(total), bills);
     }
 
     // RESTOCK_NEEDED
@@ -153,9 +159,9 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
         WHERE shop_id = ? AND is_active = 1 AND stock_quantity <= reorder_level
         ORDER BY stock_quantity ASC LIMIT 5
       ''', [_shopId]);
-      if (result.isEmpty) return '✅ Great news! All items are sufficiently stocked.';
-      final list = result.map((r) => '• ${r['name']} (${r['stock_quantity']} left)').join('\n');
-      return '🔁 Time to restock these items:\n$list\n\nOrder these before you run out!';
+      if (result.isEmpty) return l10n.aiStockSufficient;
+      final list = result.map((r) => '• ${r['name']} (${r['stock_quantity']})').join('\n');
+      return l10n.aiRestockResult(list);
     }
 
     // TOP_CUSTOMER
@@ -164,9 +170,9 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
         SELECT name, total_purchases FROM customers WHERE shop_id = ?
         ORDER BY total_purchases DESC LIMIT 3
       ''', [_shopId]);
-      if (result.isEmpty) return '👥 No customer data yet. Start adding customers to track their purchases!';
+      if (result.isEmpty) return l10n.noCustomersYet;
       final list = result.asMap().entries.map((e) => '${e.key + 1}. ${e.value['name']} (${AppFormatters.formatCurrency((e.value['total_purchases'] as num).toDouble())})').join('\n');
-      return '⭐ Your top customers:\n$list';
+      return l10n.aiCustomerResult(list);
     }
 
     // BILLS_COUNT
@@ -175,7 +181,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
         SELECT COUNT(*) as cnt FROM invoices WHERE DATE(created_at) = ? AND shop_id = ?
       ''', [today, _shopId]);
       final count = result.first['cnt'] as int;
-      return '🧾 You\'ve generated ${_billsText(count)} so far today.';
+      return l10n.aiBillResult(count);
     }
 
     // INVENTORY_STATUS
@@ -187,12 +193,12 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
           SUM(CASE WHEN stock_quantity = 0 THEN 1 ELSE 0 END) as out
         FROM items WHERE shop_id = ? AND is_active = 1
       ''', [_shopId]);
-      if (result.isEmpty) return '📦 No items yet. Add your first item to get started!';
+      if (result.isEmpty) return l10n.aiNoItems;
       final r = result.first;
-      return '📦 Inventory status:\n✅ In stock: ${r['in_stock']}\n⚠️ Low stock: ${r['low']}\n❌ Out of stock: ${r['out']}\n📊 Total items: ${r['total']}';
+      return l10n.aiInventoryResult("${r['in_stock'] ?? 0}", "${r['low'] ?? 0}", "${r['out'] ?? 0}", "${r['total']}");
     }
 
-    return '🤔 I didn\'t quite understand that. Try asking:\n• "What sold most today?"\n• "What should I restock?"\n• "What\'s my profit today?"\n• "Best customer this month?"';
+    return l10n.aiUnknownQuery;
   }
 
   bool _matchesIntent(String query, List<String> keywords) {
@@ -225,6 +231,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
           // Pop back to wherever this was opened from — a real back-stack
           // entry now exists whenever this was reached via push() (Home's
           // Quick Actions, the drawer, ...); go('/home') is only the
@@ -244,13 +251,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
               child: const Center(child: Text('V', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16))),
             ),
             const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.aiManager, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                Text(l10n.poweredByVaani, style: const TextStyle(fontSize: 10)),
-              ],
-            ),
+            Expanded(child: Text(l10n.aiManager)),
           ],
         ),
       ),
@@ -270,26 +271,21 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
           ),
           // Suggestions
           if (_messages.length <= 2)
-            SizedBox(
-              height: 44,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.25),
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: _suggestions(l10n).map((s) => GestureDetector(
-                  onTap: () => _sendMessage(s),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? AppColors.surfaceVariantDark
-                          : AppColors.primaryLight.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppColors.primaryLight.withOpacity(0.4)),
-                    ),
-                    child: Text(s, style: const TextStyle(color: AppColors.primaryLight, fontSize: 12)),
-                  ),
-                )).toList(),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final (label, intent) in _suggestions(l10n))
+                      ActionChip(
+                        label: Text(label),
+                        onPressed: _isTyping ? null : () => _sendMessage(label, intent: intent),
+                      ),
+                  ],
+                ),
               ),
             ),
           const SizedBox(height: 8),
@@ -298,7 +294,7 @@ class _AIManagerScreenState extends State<AIManagerScreen> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             decoration: BoxDecoration(
               color: context.colors.surface,
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 8)],
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 8)],
             ),
             child: Row(
               children: [
@@ -429,7 +425,7 @@ class _TypingIndicatorState extends State<_TypingIndicator> with SingleTickerPro
                 height: 8,
                 margin: const EdgeInsets.symmetric(horizontal: 2),
                 decoration: BoxDecoration(
-                  color: AppColors.primaryLight.withOpacity(scale),
+                  color: AppColors.primaryLight.withValues(alpha: scale),
                   shape: BoxShape.circle,
                 ),
               );
