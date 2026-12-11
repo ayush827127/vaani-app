@@ -687,8 +687,15 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () =>
-                      _fromCheckout && context.canPop() ? context.pop() : context.push('/billing'),
+                  onPressed: () {
+                    if (_fromCheckout && context.canPop()) {
+                      context.pop();
+                    } else if (_isViewMode) {
+                      context.go('/billing');
+                    } else {
+                      context.push('/billing');
+                    }
+                  },
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: Text(l10n.newBill),
                 ),

@@ -29,6 +29,7 @@ import 'package:vaani/l10n/generated/app_localizations.dart';
 import 'package:vaani/shared/models/cart_item.dart';
 import 'package:vaani/shared/models/customer.dart';
 import 'package:vaani/shared/models/item.dart';
+import 'package:vaani/shared/models/invoice.dart';
 
 /// UX-2: New Bill, Voice Billing and Checkout redesign - widget, financial and
 /// regression tests (light/dark, English/Hindi, narrow screens, 2.0x text).
@@ -493,6 +494,72 @@ void main() {
         await tester.pump(const Duration(milliseconds: 150));
       }
     }
+
+    testWidgets('New Bill from a saved preview resets to the billing shell',
+        (tester) async {
+      final root = GlobalKey<NavigatorState>();
+      final router = GoRouter(
+        navigatorKey: root,
+        initialLocation: '/bills',
+        routes: [
+          ShellRoute(
+            builder: (_, __, child) => child,
+            routes: [
+              GoRoute(
+                path: '/bills',
+                builder: (context, _) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => context.push('/bills/1'),
+                    child: const Text('Open saved bill'),
+                  ),
+                ),
+              ),
+              GoRoute(
+                path: '/billing',
+                builder: (_, __) =>
+                    const Scaffold(body: Text('Billing catalogue')),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/bills/:id',
+            parentNavigatorKey: root,
+            builder: (context, _) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const InvoicePreviewScreen(
+                      invoiceData: {
+                        'invoiceNumber': 'INV-QA',
+                        'invoiceItems': <InvoiceItem>[],
+                      },
+                    ),
+                  ),
+                ),
+                child: const Text('Open preview'),
+              ),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(ProviderScope(
+        child: MaterialApp.router(
+          routerConfig: router,
+          localizationsDelegates: delegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+        ),
+      ));
+      await tester.tap(find.text('Open saved bill'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open preview'));
+      await settle(tester);
+      await tapV(tester, find.text('New Bill'));
+      await tester.pumpAndSettle();
+      expect(find.text('Billing catalogue').hitTestable(), findsOneWidget);
+      expect(find.byType(InvoicePreviewScreen), findsNothing);
+      expect(router.canPop(), isFalse);
+    });
 
     testWidgets('Pay & Print is hidden until the setting is enabled', (tester) async {
       await openSheet(tester);
