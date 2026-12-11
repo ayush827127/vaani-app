@@ -276,6 +276,15 @@ void main() {
       return router;
     }
 
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('bottom navigation leaves the routed body visible at $scale', (tester) async {
+        await pumpShell(tester, scale: scale);
+        expectNoOverflow();
+        expect(find.text('page /home').hitTestable(), findsOneWidget);
+        expect(tester.getCenter(find.text('Home')).dy, greaterThan(640));
+      });
+    }
+
     testWidgets('shows exactly the five approved destinations, no Profile tab, no drawer', (tester) async {
       await pumpShell(tester);
       for (final l in ['Home', 'Bills', 'Speak', 'Items', 'Customers']) {

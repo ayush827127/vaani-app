@@ -131,6 +131,7 @@ class ShellNavItem extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, color: isActive ? activeColor : inactiveColor, size: 24),
@@ -416,6 +417,7 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
         onLongPressEnd: _onLongPressEnd,
         onLongPressCancel: _onLongPressCancel,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             AnimatedBuilder(
