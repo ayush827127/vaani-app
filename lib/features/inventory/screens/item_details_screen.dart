@@ -648,7 +648,7 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
     final l10n = context.l10n;
     final catColor = _categoryColor(p.category);
     return AppBar(
-      toolbarHeight: 72,
+      toolbarHeight: MediaQuery.textScalerOf(context).scale(72),
       backgroundColor: c.surface,
       elevation: 0,
       scrolledUnderElevation: 1,
@@ -696,8 +696,8 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
                         decoration: BoxDecoration(color: stockColor, shape: BoxShape.circle),
                       ),
                       const SizedBox(width: 5),
-                      Text(stockLabel,
-                          style: TextStyle(color: stockColor, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                      Flexible(child: Text(stockLabel,
+                          style: TextStyle(color: stockColor, fontSize: 11.5, fontWeight: FontWeight.w600))),
                     ],
                   )
                 else
@@ -791,8 +791,11 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 6,
             children: [
               Text(l10n.stockLevel,
                   style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
@@ -809,14 +812,14 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 4,
             children: [
               Text('${p.stockQuantity}',
                   style: TextStyle(
                       fontSize: 32, fontWeight: FontWeight.bold, color: stockColor, fontFamily: 'Poppins')),
-              const SizedBox(width: 6),
               Text(l10n.unitsLabel, style: TextStyle(color: c.textHint, fontSize: 14)),
             ],
           ),
@@ -831,8 +834,11 @@ class _ItemDetailsScreenState extends State<ItemDetailsScreen>
             ),
           ),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 6,
             children: [
               Text(l10n.reorderAt('${p.reorderLevel}'), style: TextStyle(color: c.textHint, fontSize: 11.5)),
               Text(l10n.stockValue(AppFormatters.formatCurrency(p.sellingPrice * p.stockQuantity)),

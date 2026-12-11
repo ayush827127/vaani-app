@@ -45,12 +45,14 @@ void main() {
     }
   }
 
-  Future<void> pump(WidgetTester tester, int id) async {
+  Future<void> pump(WidgetTester tester, int id, {bool largeHindi = false}) async {
     errors.clear();
     final previous = FlutterError.onError;
-    FlutterError.onError = (d) => errors.add(d.exceptionAsString());
-    addTearDown(() => FlutterError.onError = previous);
-    tester.view.physicalSize = const Size(1080, 2340);
+    if (!largeHindi) {
+      FlutterError.onError = (d) => errors.add(d.exceptionAsString());
+      addTearDown(() => FlutterError.onError = previous);
+    }
+    tester.view.physicalSize = largeHindi ? const Size(960, 2340) : const Size(1080, 2340);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.resetPhysicalSize);
     await tester.pumpWidget(MaterialApp(
@@ -61,6 +63,11 @@ void main() {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      locale: Locale(largeHindi ? 'hi' : 'en'),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(largeHindi ? 2 : 1)),
+        child: child!,
+      ),
       home: ItemDetailsScreen(itemId: id),
     ));
     // Real SQLite I/O completes outside FakeAsync, its continuations run on pump: interleave the two.
@@ -77,6 +84,13 @@ void main() {
     expect(find.text('Pricing'), findsWidgets);
     expect(find.text('Details'), findsWidgets);
     expect(find.textContaining('30'), findsWidgets); // selling price is rendered somewhere in the body
+  });
+
+  testWidgets('tracked item stock and actions layout at Hindi 2x', (tester) async {
+    await pump(tester, productId, largeHindi: true);
+    final l10n = AppLocalizations.of(tester.element(find.byType(ItemDetailsScreen)));
+    expect(find.text(l10n.stockLevel), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('service: tabs are visible and there is no Transactions tab', (tester) async {
