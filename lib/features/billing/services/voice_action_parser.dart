@@ -159,7 +159,8 @@ class VoiceActionParser {
   /// [backendBaseUrl] is `BACKEND_API_BASE_URL` and [shopToken] is the cached
   /// shop backend token — the LLM call is proxied through our own backend so
   /// the provider API key never ships inside the app.
-  VoiceActionParser(this._backendBaseUrl, this._shopToken) : _client = http.Client();
+  VoiceActionParser(this._backendBaseUrl, this._shopToken, {http.Client? client})
+      : _client = client ?? http.Client();
 
   /// A response that doesn't start with `{`/`[` never came from our Express
   /// app — every one of our routes, success or error, answers JSON. Seeing

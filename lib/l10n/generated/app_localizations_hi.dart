@@ -2319,6 +2319,18 @@ class AppLocalizationsHi extends AppLocalizations {
   String get voiceRetry => 'फिर कोशिश करें';
 
   @override
+  String get voiceSignInTitle => 'वॉइस बिलिंग के लिए साइन इन करें';
+
+  @override
+  String get voiceSignInBody =>
+      'वॉइस बिलिंग के लिए अपनी दुकान में साइन इन करें। आप टैप करके आइटम जोड़ सकते हैं।';
+
+  @override
+  String voiceQuantitySubtotal(String quantityLabel, String subtotal) {
+    return '$quantityLabel (टैक्स और छूट से पहले $subtotal)';
+  }
+
+  @override
   String get voiceCartUnchanged => 'आपका कार्ट बदला नहीं गया है।';
 
   @override

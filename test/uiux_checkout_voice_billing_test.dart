@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vaani/core/db/database_helper.dart';
@@ -105,9 +108,54 @@ void main() {
       expect(classifyVoiceFailure('[voice-api] SocketException: Failed host lookup'), VoiceFailure.offline);
       expect(classifyVoiceFailure('[voice-timeout] did not respond'), VoiceFailure.offline);
       expect(classifyVoiceFailure('[http-503] down'), VoiceFailure.service);
+      expect(classifyVoiceFailure('[http-401] invalid session'), VoiceFailure.signIn);
+      expect(classifyVoiceFailure('[http-403] denied'), VoiceFailure.service);
       expect(classifyVoiceFailure('[no-actions] AI returned no actions.'), VoiceFailure.notUnderstood);
       expect(classifyVoiceFailure(null), VoiceFailure.notUnderstood);
     });
+  });
+
+  test('Hindi transcript resolves to two Pen units without applying them', () async {
+    const transcript = 'दो पीस पेन';
+    final pen = item('Pen', price: 12);
+    final cart = <CartItem>[];
+    final billing = BillingContext(
+      items: [pen],
+      customers: const [],
+      cartItems: cart,
+      paymentMode: 'cash',
+      discountType: 'none',
+      discountValue: 0,
+    );
+    final client = MockClient((request) async {
+      expect(request.url.path, '/api/shop/voice/parse');
+      expect(request.headers['authorization'], 'Bearer test-shop');
+      final prompt = jsonDecode(request.body)['prompt'] as String;
+      expect(prompt, contains('SPOKEN COMMAND: "$transcript"'));
+      return http.Response(jsonEncode({'data': {'text':
+        '[{"action":"set_quantity","item":"Pen","quantity":2}]'
+      }}), 200);
+    });
+    final result = await VoiceActionParser(
+      'http://127.0.0.1', 'test-shop', client: client,
+    ).parse(transcript, billing);
+    final action = result.actions.single as SetQuantityAction;
+    expect(action.itemId, pen.id);
+    expect(action.quantity, 2);
+    final hi = await AppLocalizations.delegate.load(const Locale('hi'));
+    final line = voiceLinesFor(hi, result.actions, unitPrices: {pen.id!: 12}).single;
+    expect(line.label, contains('Pen'));
+    expect(line.label, contains('₹24'));
+    expect(cart, isEmpty);
+
+    final offline = MockClient((_) async => throw const SocketException('offline'));
+    final failure = await VoiceActionParser(
+      'http://127.0.0.1', 'test-shop', client: offline,
+    ).parse(transcript, billing);
+    expect(classifyVoiceFailure(failure.failureReason), VoiceFailure.offline);
+    expect(failure.actions, isEmpty);
+    expect(cart, isEmpty);
+    expect(pen.stockQuantity, 12);
   });
 
   testWidgets('voice lines are localized and unmatched items are flagged', (tester) async {

@@ -2322,6 +2322,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceRetry => 'Retry';
 
   @override
+  String get voiceSignInTitle => 'Sign in to use voice billing';
+
+  @override
+  String get voiceSignInBody =>
+      'Sign in to your shop to use voice billing. You can still add items by tapping.';
+
+  @override
+  String voiceQuantitySubtotal(String quantityLabel, String subtotal) {
+    return '$quantityLabel ($subtotal before tax and discounts)';
+  }
+
+  @override
   String get voiceCartUnchanged => 'Your cart has not changed.';
 
   @override

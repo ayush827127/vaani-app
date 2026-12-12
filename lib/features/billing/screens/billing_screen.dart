@@ -165,6 +165,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
   int _shopId = 1;
 
   VoiceActionParser? _voiceParser;
+  VoiceFailure _voiceSetupFailure = VoiceFailure.service;
   List<Customer> _customers = [];
   bool _isPttProcessing = false;
 
@@ -242,6 +243,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     final shopToken = prefs.getString(AppConstants.keyShopBackendToken);
     if (backendBaseUrl.isNotEmpty && shopToken != null && shopToken.isNotEmpty) {
       _voiceParser = VoiceActionParser(backendBaseUrl, shopToken);
+    } else if (backendBaseUrl.isNotEmpty) {
+      _voiceSetupFailure = VoiceFailure.signIn;
     }
     // Items and customers are independent: load them concurrently.
     final customersFuture = getIt<CustomerRepository>().getAllCustomers(_shopId);
@@ -427,6 +430,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
         allItems: _allItems,
         customers: _customers,
         parser: _voiceParser,
+        setupFailure: _voiceSetupFailure,
         discountType: _discountType,
         discountValue: _discountValue,
         taxType: _taxOverrideType,
@@ -452,8 +456,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(_voiceParser == null
-              ? 'Voice billing needs an internet connection to set up.'
-              : 'Item catalog is empty. Add items first.'),
+              ? voiceFailureMessage(context.l10n, _voiceSetupFailure)
+              : context.l10n.voiceNotUnderstoodBody),
           backgroundColor: context.colors.danger,
         ));
       }
@@ -494,7 +498,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       debugPrint('[PTT] FAIL: $reason');
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(_pttUserMessage(reason)),
+        content: Text(voiceFailureMessage(context.l10n, classifyVoiceFailure(reason))),
         backgroundColor: context.colors.danger,
         duration: const Duration(seconds: 8),
         action: SnackBarAction(
@@ -599,32 +603,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     }
   }
 
-
-  String _pttUserMessage(String reason) {
-    if (reason.contains('[empty-transcript]')) return "Didn't catch that. Please speak again.";
-    if (reason.contains('[empty-catalog]')) return 'No items in catalog. Add items first.';
-    if (reason.contains('[groq-timeout]') || reason.contains('[gemini-timeout]')) {
-      return 'AI took too long. Check internet connection.';
-    }
-    if (reason.contains('[http-401]')) {
-      return 'API key invalid or revoked. Generate a new key at console.groq.com and update .env';
-    }
-    if (reason.contains('[http-429]')) return 'Rate limit hit. Wait a moment and try again.';
-    if (reason.contains('[http-400]')) {
-      return 'AI request failed (bad request). Check model name and API key.';
-    }
-    if (reason.contains('[http-')) return 'AI service error (${_extractHttpCode(reason)}). Check internet.';
-    if (reason.contains('[json-')) return 'AI response was malformed. Try again.';
-    if (reason.contains('[no-actions]') || reason.contains('[no-valid-actions]')) {
-      return "Couldn't understand the command. Try saying item names clearly.";
-    }
-    return "Voice command failed. Check logcat for [VoiceParser] tags.";
-  }
-
-  String _extractHttpCode(String reason) {
-    final m = RegExp(r'\[http-(\d+)\]').firstMatch(reason);
-    return m != null ? 'HTTP ${m.group(1)}' : 'error';
-  }
 
   /// Builds the sentence spoken back to the shopkeeper after a voice
   /// command, phrased as plain words instead of the ×/→/₹ glyph-laden
@@ -2496,6 +2474,7 @@ class _VoiceSheet extends ConsumerStatefulWidget {
   final List<Item> allItems;
   final List<Customer> customers;
   final VoiceActionParser? parser;
+  final VoiceFailure setupFailure;
   final String discountType;
   final double discountValue;
   final String taxType;
@@ -2512,6 +2491,7 @@ class _VoiceSheet extends ConsumerStatefulWidget {
     required this.allItems,
     required this.customers,
     this.parser,
+    required this.setupFailure,
     required this.discountType,
     required this.discountValue,
     required this.taxType,
@@ -2646,7 +2626,7 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
   Future<void> _parseResults(String input) async {
     if (!mounted) return;
     if (widget.parser == null) {
-      setState(() => _failure = VoiceFailure.service);
+      setState(() => _failure = widget.setupFailure);
       return;
     }
     setState(() {
@@ -2779,6 +2759,8 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
         return VoicePhase.notUnderstood;
       case VoiceFailure.service:
         return VoicePhase.service;
+      case VoiceFailure.signIn:
+        return VoicePhase.signIn;
       case null:
         break;
     }
@@ -2789,7 +2771,22 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
   Widget build(BuildContext context) {
     final c = context.colors;
     final l10n = context.l10n;
-    final lines = voiceLinesFor(l10n, _parsedActions);
+    final unitPrices = <int, double>{};
+    if (_parsedActions case [SetQuantityAction(:final itemId)]) {
+      for (final item in widget.allItems) {
+        if (item.id == itemId) {
+          unitPrices[itemId] = item.sellingPrice;
+          break;
+        }
+      }
+      for (final entry in ref.watch(cartProvider)) {
+        if (entry.item.id == itemId) {
+          unitPrices[itemId] = entry.effectivePrice;
+          break;
+        }
+      }
+    }
+    final lines = voiceLinesFor(l10n, _parsedActions, unitPrices: unitPrices);
     final validCount = _parsedActions.where((a) => !isUnmatchedVoiceAction(a)).length;
 
     return SafeArea(

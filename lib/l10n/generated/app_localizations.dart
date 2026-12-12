@@ -4310,6 +4310,24 @@ abstract class AppLocalizations {
   /// **'Retry'**
   String get voiceRetry;
 
+  /// No description provided for @voiceSignInTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to use voice billing'**
+  String get voiceSignInTitle;
+
+  /// No description provided for @voiceSignInBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to your shop to use voice billing. You can still add items by tapping.'**
+  String get voiceSignInBody;
+
+  /// No description provided for @voiceQuantitySubtotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{quantityLabel} ({subtotal} before tax and discounts)'**
+  String voiceQuantitySubtotal(String quantityLabel, String subtotal);
+
   /// No description provided for @voiceCartUnchanged.
   ///
   /// In en, this message translates to:

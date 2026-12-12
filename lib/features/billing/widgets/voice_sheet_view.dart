@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/money.dart';
 import '../../../l10n/l10n_extensions.dart';
 import '../services/voice_action_parser.dart';
 
@@ -18,15 +19,20 @@ enum VoicePhase {
   offline,
   notUnderstood,
   service,
+  signIn,
 }
 
 /// Why a parse attempt produced nothing usable.
-enum VoiceFailure { noSpeech, offline, notUnderstood, service }
+enum VoiceFailure { noSpeech, offline, notUnderstood, service, signIn }
 
 /// Maps the parser's tagged failure reason (e.g. `[voice-api] SocketException…`)
 /// to a user-facing failure kind. Never exposes the raw text.
 VoiceFailure classifyVoiceFailure(String? reason) {
   final r = (reason ?? '').toLowerCase();
+  if (r.contains('[http-401]')) return VoiceFailure.signIn;
+  if (r.contains('[http-403]') || r.contains('[http-5')) {
+    return VoiceFailure.service;
+  }
   if (r.contains('[empty-transcript]')) return VoiceFailure.noSpeech;
   if (r.contains('[voice-timeout]') ||
       r.contains('socketexception') ||
@@ -37,11 +43,20 @@ VoiceFailure classifyVoiceFailure(String? reason) {
       r.contains('handshake')) {
     return VoiceFailure.offline;
   }
-  if (r.contains('[no-parser]') || r.contains('[http-5') || r.contains('[empty-catalog]')) {
+  if (r.contains('[no-parser]') || r.contains('[empty-catalog]')) {
     return VoiceFailure.service;
   }
   return VoiceFailure.notUnderstood;
 }
+
+String voiceFailureMessage(AppLocalizations l10n, VoiceFailure failure) =>
+    switch (failure) {
+      VoiceFailure.noSpeech => l10n.voiceNoSpeechTitle,
+      VoiceFailure.offline => l10n.voiceOfflineTitle,
+      VoiceFailure.notUnderstood => l10n.voiceNotUnderstoodTitle,
+      VoiceFailure.service => l10n.voiceServiceBody,
+      VoiceFailure.signIn => l10n.voiceSignInBody,
+    };
 
 enum VoiceLineTone { ok, warn, error }
 
@@ -59,12 +74,24 @@ String _amount(String type, double v) =>
 
 /// Localized, user-readable summary of each parsed action. Items the AI could
 /// not match to the catalogue are flagged (uncertain) instead of silently dropped.
-List<VoiceLine> voiceLinesFor(AppLocalizations l10n, List<VoiceAction> actions) {
+List<VoiceLine> voiceLinesFor(
+  AppLocalizations l10n,
+  List<VoiceAction> actions, {
+  Map<int, double> unitPrices = const {},
+}) {
+  String quantityLabel(SetQuantityAction action) {
+    final label = l10n.voiceActSetQty(action.itemName, action.quantity);
+    final price = unitPrices[action.itemId];
+    if (price == null) return label;
+    final subtotal = Money.fromPaise(Money.linePaise(price, action.quantity));
+    return l10n.voiceQuantitySubtotal(label, AppFormatters.formatCurrency(subtotal));
+  }
+
   return [
     for (final a in actions)
       switch (a) {
         SetQuantityAction() => VoiceLine(
-            '${l10n.voiceActSetQty(a.itemName, a.quantity)}${a.inventoryWarning ? ' ⚠ ${l10n.voiceLowStock}' : ''}',
+            '${quantityLabel(a)}${a.inventoryWarning ? ' ⚠ ${l10n.voiceLowStock}' : ''}',
             Icons.shopping_cart_rounded,
             a.inventoryWarning ? VoiceLineTone.warn : VoiceLineTone.ok),
         IncreaseQuantityAction() => VoiceLine(
@@ -166,6 +193,7 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
         VoicePhase.offline => l10n.voiceOfflineTitle,
         VoicePhase.notUnderstood => l10n.voiceNotUnderstoodTitle,
         VoicePhase.service => l10n.voiceServiceTitle,
+        VoicePhase.signIn => l10n.voiceSignInTitle,
       };
 
   String? _body(AppLocalizations l10n) => switch (widget.phase) {
@@ -175,6 +203,7 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
         VoicePhase.offline => l10n.voiceOfflineBody,
         VoicePhase.notUnderstood => l10n.voiceNotUnderstoodBody,
         VoicePhase.service => l10n.voiceServiceBody,
+        VoicePhase.signIn => l10n.voiceSignInBody,
         _ => null,
       };
 
@@ -184,7 +213,8 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
         VoicePhase.noSpeech ||
         VoicePhase.offline ||
         VoicePhase.notUnderstood ||
-        VoicePhase.service =>
+        VoicePhase.service ||
+        VoicePhase.signIn =>
           true,
         _ => false,
       };

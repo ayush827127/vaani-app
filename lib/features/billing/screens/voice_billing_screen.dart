@@ -14,6 +14,7 @@ import '../../../shared/models/item.dart';
 import '../../inventory/repositories/item_repository.dart';
 import '../services/voice_action_parser.dart';
 import '../services/action_executor.dart';
+import '../widgets/voice_sheet_view.dart';
 import 'billing_screen.dart';
 import '../../../l10n/l10n_extensions.dart';
 
@@ -33,6 +34,7 @@ class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
   int _shopId = 1;
   List<Item> _allItems = [];
   VoiceActionParser? _voiceParser;
+  VoiceFailure _voiceSetupFailure = VoiceFailure.service;
   List<VoiceAction> _parsedActions = [];
   late AnimationController _pulseCtrl;
   late Animation<double> _pulseAnim;
@@ -57,6 +59,8 @@ class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
     final shopToken = prefs.getString(AppConstants.keyShopBackendToken);
     if (backendBaseUrl.isNotEmpty && shopToken != null && shopToken.isNotEmpty) {
       _voiceParser = VoiceActionParser(backendBaseUrl, shopToken);
+    } else if (backendBaseUrl.isNotEmpty) {
+      _voiceSetupFailure = VoiceFailure.signIn;
     }
 
     // Load the full item catalog for the parser to match against
@@ -103,8 +107,8 @@ class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(_voiceParser == null
-              ? 'Voice billing needs an internet connection to set up.'
-              : 'Item catalog is empty. Add items first.'),
+              ? voiceFailureMessage(context.l10n, _voiceSetupFailure)
+              : context.l10n.voiceNotUnderstoodBody),
           backgroundColor: context.colors.danger,
         ));
       }
@@ -141,7 +145,7 @@ class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
       final reason = result.failureReason ?? '[no-actions] No actions.';
       debugPrint('[VoiceScreen] parse failed: $reason');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(reason.replaceAll(RegExp(r'^\[[^\]]+\]\s*'), '')),
+        content: Text(voiceFailureMessage(context.l10n, classifyVoiceFailure(reason))),
         backgroundColor: context.colors.danger,
         duration: const Duration(seconds: 4),
       ));
