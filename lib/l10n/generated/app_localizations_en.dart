@@ -879,9 +879,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceBillingTitle => 'Voice Billing';
 
   @override
-  String get tapToSpeak => 'Tap to speak';
-
-  @override
   String get walkInCustomerLabel => 'Walk-in Customer';
 
   @override
@@ -2373,14 +2370,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceNoSpeechTitle => 'I didn\'t catch that';
 
   @override
-  String get voiceNoSpeechBody => 'Tap the mic and speak closer to the phone.';
+  String get voiceNoSpeechBody =>
+      'Close review, then press and hold Speak. Speak close to the phone.';
 
   @override
   String get voiceNotUnderstoodTitle => 'I couldn\'t understand that';
 
   @override
   String get voiceNotUnderstoodBody =>
-      'Try again, or edit the text and tap Update.';
+      'Edit the text and tap Update, or close review and press and hold Speak.';
 
   @override
   String get voiceServiceTitle => 'Voice assistant isn\'t available';

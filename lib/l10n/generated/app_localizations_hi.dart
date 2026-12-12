@@ -877,9 +877,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get voiceBillingTitle => 'वॉइस बिलिंग';
 
   @override
-  String get tapToSpeak => 'बोलने के लिए टैप करें';
-
-  @override
   String get walkInCustomerLabel => 'वॉक-इन ग्राहक';
 
   @override
@@ -2370,14 +2367,15 @@ class AppLocalizationsHi extends AppLocalizations {
   String get voiceNoSpeechTitle => 'मैं सुन नहीं पाया';
 
   @override
-  String get voiceNoSpeechBody => 'माइक दबाएँ और फ़ोन के पास बोलें।';
+  String get voiceNoSpeechBody =>
+      'समीक्षा बंद करें, फिर बोलें बटन दबाकर रखें और फ़ोन के पास बोलें।';
 
   @override
   String get voiceNotUnderstoodTitle => 'मैं समझ नहीं पाया';
 
   @override
   String get voiceNotUnderstoodBody =>
-      'फिर बोलें, या टेक्स्ट बदलकर अपडेट दबाएँ।';
+      'टेक्स्ट बदलकर अपडेट दबाएँ, या समीक्षा बंद करके बोलें बटन दबाकर रखें।';
 
   @override
   String get voiceServiceTitle => 'वॉइस असिस्टेंट उपलब्ध नहीं है';

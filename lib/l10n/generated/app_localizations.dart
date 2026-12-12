@@ -1742,12 +1742,6 @@ abstract class AppLocalizations {
   /// **'Voice Billing'**
   String get voiceBillingTitle;
 
-  /// No description provided for @tapToSpeak.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to speak'**
-  String get tapToSpeak;
-
   /// No description provided for @walkInCustomerLabel.
   ///
   /// In en, this message translates to:
@@ -4403,7 +4397,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceNoSpeechBody.
   ///
   /// In en, this message translates to:
-  /// **'Tap the mic and speak closer to the phone.'**
+  /// **'Close review, then press and hold Speak. Speak close to the phone.'**
   String get voiceNoSpeechBody;
 
   /// No description provided for @voiceNotUnderstoodTitle.
@@ -4415,7 +4409,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceNotUnderstoodBody.
   ///
   /// In en, this message translates to:
-  /// **'Try again, or edit the text and tap Update.'**
+  /// **'Edit the text and tap Update, or close review and press and hold Speak.'**
   String get voiceNotUnderstoodBody;
 
   /// No description provided for @voiceServiceTitle.
