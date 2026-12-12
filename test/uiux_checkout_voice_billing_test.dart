@@ -267,15 +267,6 @@ void main() {
       VoiceLine('Payment: UPI', Icons.payment_rounded, VoiceLineTone.ok),
     ];
 
-    testWidgets('idle shows examples; listening shows Stop', (tester) async {
-      await pumpView(tester, VoiceSheetView(phase: VoicePhase.idle, onMic: () {}));
-      expect(find.text('Tap mic to speak'), findsOneWidget);
-      expect(find.text('"do Coke, teen Maggi"'), findsOneWidget);
-      await pumpView(tester, VoiceSheetView(phase: VoicePhase.listening, onMic: () {}, transcript: 'do maggi'));
-      expect(find.text('Listening… speak now'), findsOneWidget);
-      expect(find.bySemanticsLabel('Stop listening'), findsOneWidget);
-    });
-
     testWidgets('processing shows progress and the transcript, no actions', (tester) async {
       await pumpView(tester, const VoiceSheetView(phase: VoicePhase.processing, transcript: 'teen maggi'));
       expect(find.text('Understanding your request…'), findsOneWidget);
@@ -293,7 +284,6 @@ void main() {
               lines: okLines,
               applyCount: 2,
               onApply: () => applied++,
-              onSpeakAgain: () {},
               onTranscriptCorrected: (_) {}));
       expect(find.text('Maggi × 3'), findsOneWidget);
       expect(find.text('Apply 2 change(s)'), findsOneWidget);
@@ -310,8 +300,7 @@ void main() {
               transcript: 'zzz',
               lines: const [VoiceLine('Couldn\'t match "zzz" to an item', Icons.help_outline_rounded, VoiceLineTone.error)],
               applyCount: 0,
-              onApply: () {},
-              onSpeakAgain: () {}));
+              onApply: () {}));
       expect(find.text('Please check these before applying'), findsOneWidget);
       final apply = tester.widget<FilledButton>(find.ancestor(
           of: find.text('Apply 0 change(s)'), matching: find.byType(FilledButton)));
@@ -328,7 +317,6 @@ void main() {
               lines: okLines,
               applyCount: 2,
               onApply: () {},
-              onSpeakAgain: () {},
               onTranscriptCorrected: (t) => corrected = t));
       await tester.tap(find.text('Edit'));
       await tester.pump();
@@ -336,18 +324,6 @@ void main() {
       await tester.tap(find.text('Update'));
       await tester.pump();
       expect(corrected, 'do maggi');
-    });
-
-    testWidgets('permission denied: explains, offers Open Settings and Retry, cart untouched', (tester) async {
-      var settings = 0, retry = 0;
-      await pumpView(tester,
-          VoiceSheetView(phase: VoicePhase.permissionDenied, onOpenSettings: () => settings++, onRetry: () => retry++));
-      expect(find.text('Microphone access is off'), findsOneWidget);
-      expect(find.text('Your cart has not changed.'), findsOneWidget);
-      await tester.tap(find.text('Open Settings'));
-      await tester.tap(find.text('Retry'));
-      expect([settings, retry], [1, 1]);
-      expect(find.text('Edit'), findsNothing);
     });
 
     testWidgets('offline: keeps the transcript and offers Retry without re-speaking', (tester) async {
@@ -366,7 +342,6 @@ void main() {
     });
 
     for (final phase in [
-      VoicePhase.micUnavailable,
       VoicePhase.noSpeech,
       VoicePhase.notUnderstood,
       VoicePhase.service,
@@ -387,15 +362,11 @@ void main() {
                   tester,
                   VoiceSheetView(
                       phase: phase,
-                      transcript: phase == VoicePhase.idle ? '' : 'do kilo chawal aur teen maggi UPI se',
+                      transcript: 'do kilo chawal aur teen maggi UPI se',
                       lines: [...okLines, ...okLines],
                       applyCount: 4,
-                      pulse: true,
-                      onMic: () {},
                       onApply: () {},
                       onRetry: () {},
-                      onSpeakAgain: () {},
-                      onOpenSettings: () {},
                       onTranscriptCorrected: (_) {}),
                   dark: dark,
                   lang: lang,

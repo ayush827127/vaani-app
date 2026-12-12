@@ -1,6 +1,6 @@
+import '../../../core/services/voice_trace.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../shared/models/item.dart';
 import '../../../shared/models/customer.dart';
@@ -150,7 +150,6 @@ class VoiceParseResult {
 // ── VoiceActionParser ──────────────────────────────────────────────────────────
 
 class VoiceActionParser {
-  static const _tag = '[VoiceParser]';
 
   final String _backendBaseUrl;
   final String _shopToken;
@@ -196,7 +195,7 @@ class VoiceActionParser {
     }
   }
 
-  Future<http.Response> _postWithRetry(String endpoint, String prompt) async {
+  Future<http.Response> _postWithRetry(String endpoint, String prompt, VoiceTrace? trace) async {
     Future<http.Response> attempt() => _client
         .post(
           Uri.parse(endpoint),
@@ -208,36 +207,29 @@ class VoiceActionParser {
         )
         .timeout(const Duration(seconds: 25));
 
-    debugPrint('$_tag POST $endpoint  timeout=25s');
+    trace?.event('http_post');
     var sw = Stopwatch()..start();
     var response = await attempt();
-    debugPrint('$_tag HTTP ${response.statusCode} in ${sw.elapsedMilliseconds}ms');
+    trace?.event('http_response status=${response.statusCode} elapsed_ms=${sw.elapsedMilliseconds}');
 
     if (response.statusCode >= 500 || !_looksLikeJson(response.body)) {
-      debugPrint('$_tag transient failure (status=${response.statusCode}, '
-          'json=${_looksLikeJson(response.body)}), waiting for backend wake-up before retry');
+      trace?.event('http_transport_retry status=${response.statusCode}');
       await _waitForBackendHealth();
       sw = Stopwatch()..start();
       response = await attempt();
-      debugPrint('$_tag retry HTTP ${response.statusCode} in ${sw.elapsedMilliseconds}ms');
+      trace?.event('http_retry_response status=${response.statusCode} elapsed_ms=${sw.elapsedMilliseconds}');
     }
 
-    debugPrint('$_tag ─── RAW RESPONSE BODY ───────────────────────────');
-    _logChunked(response.body);
-    debugPrint('$_tag ─── END RESPONSE ────────────────────────────────');
     return response;
   }
 
   Future<VoiceParseResult> parse(
     String transcript,
-    BillingContext context,
-  ) async {
-    debugPrint('$_tag ═══ parse() ════════════════════════════════════════');
-    debugPrint('$_tag transcript (${transcript.length} chars): "$transcript"');
-    debugPrint('$_tag catalog: ${context.items.length} items, cart: ${context.cartItems.length} items');
+    BillingContext context, {
+    VoiceTrace? trace,
+  }) async {
 
     if (transcript.trim().isEmpty) {
-      debugPrint('$_tag FAIL [empty-transcript]');
       return const VoiceParseResult(
         actions: [],
         failureReason: '[empty-transcript] STT returned no text.',
@@ -251,14 +243,11 @@ class VoiceActionParser {
     }
 
     final prompt = _buildPrompt(transcript, context);
-    debugPrint('$_tag ─── PROMPT (${prompt.length} chars) ───────────────');
-    _logChunked(prompt);
-    debugPrint('$_tag ─── END PROMPT ─────────────────────────────────────');
 
     final endpoint = '$_backendBaseUrl/api/shop/voice/parse';
     String rawText;
     try {
-      final response = await _postWithRetry(endpoint, prompt);
+      final response = await _postWithRetry(endpoint, prompt, trace);
 
       if (response.statusCode != 200) {
         String hint = '';
@@ -273,15 +262,12 @@ class VoiceActionParser {
 
       final envelope = jsonDecode(response.body) as Map<String, dynamic>;
       rawText = (envelope['data']?['text'] as String?)?.trim() ?? '';
-      debugPrint('$_tag content (${rawText.length} chars): "$rawText"');
-    } on TimeoutException catch (e, st) {
-      debugPrint('$_tag FAIL [voice-timeout]: $e\n$st');
+    } on TimeoutException {
       return const VoiceParseResult(
         actions: [],
         failureReason: '[voice-timeout] Voice AI did not respond within 25 seconds.',
       );
-    } catch (e, st) {
-      debugPrint('$_tag FAIL [voice-api]: ${e.runtimeType}: $e\n$st');
+    } catch (e) {
       return VoiceParseResult(
         actions: [],
         failureReason: '[voice-api] ${e.runtimeType}: $e',
@@ -302,7 +288,6 @@ class VoiceActionParser {
           .replaceAll(RegExp(r'^```\w*\n?'), '')
           .replaceAll(RegExp(r'\n?```$'), '')
           .trim();
-      debugPrint('$_tag stripped markdown fences → "$text"');
     }
 
     List<dynamic> jsonList;
@@ -316,9 +301,7 @@ class VoiceActionParser {
         );
       }
       jsonList = decoded;
-      debugPrint('$_tag JSON decoded OK — ${jsonList.length} action(s)');
-    } catch (e, st) {
-      debugPrint('$_tag FAIL [json-parse]: $e\n$st');
+    } catch (e) {
       return VoiceParseResult(
         actions: [],
         failureReason: '[json-parse] AI returned invalid JSON: $e',
@@ -336,12 +319,10 @@ class VoiceActionParser {
     for (var i = 0; i < jsonList.length; i++) {
       if (jsonList[i] is! Map<String, dynamic>) continue;
       final item = jsonList[i] as Map<String, dynamic>;
-      debugPrint('$_tag action[$i]: $item');
       final action = _parseAction(item, context);
       if (action != null) actions.add(action);
     }
 
-    debugPrint('$_tag ─── RESULT: ${actions.length} valid action(s) ───');
 
     if (actions.isEmpty) {
       return const VoiceParseResult(
@@ -355,7 +336,6 @@ class VoiceActionParser {
 
   VoiceAction? _parseAction(Map<String, dynamic> item, BillingContext ctx) {
     final type = item['action']?.toString() ?? '';
-    debugPrint('$_tag   type="$type"');
 
     switch (type) {
       case 'set_quantity':
@@ -365,7 +345,6 @@ class VoiceActionParser {
         final itemName = item['item']?.toString() ?? '';
         final matchedItem = _findItem(itemName, ctx.items);
         if (matchedItem == null) {
-          debugPrint('$_tag   item not found: "$itemName"');
           return UnknownItemAction(rawName: itemName);
         }
         if (type == 'remove_item') {
@@ -460,7 +439,6 @@ class VoiceActionParser {
             rawName: item['item']?.toString() ?? '');
 
       default:
-        debugPrint('$_tag   unknown action type: "$type"');
         return UnknownAction(
           message: item['message']?.toString() ?? 'Unknown: $type',
         );
@@ -634,10 +612,5 @@ Return ONLY a JSON array, no markdown, no backticks, no explanation:
     return 0.0;
   }
 
-  static void _logChunked(String text) {
-    const chunkSize = 900;
-    for (var i = 0; i < text.length; i += chunkSize) {
-      debugPrint(text.substring(i, (i + chunkSize).clamp(0, text.length)));
-    }
-  }
+
 }

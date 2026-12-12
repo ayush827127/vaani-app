@@ -846,12 +846,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get listeningTapToStop => 'Listening... tap to stop';
 
   @override
-  String get tapMicSpeakAgain => 'Tap mic to speak again';
-
-  @override
-  String get tapMicToSpeak => 'Tap mic to speak';
-
-  @override
   String get micUnavailable => 'Microphone unavailable';
 
   @override
@@ -2296,6 +2290,21 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get voiceHoldHint => 'Press and hold to speak';
+
+  @override
+  String get voiceAccessibleStart => 'Start recording without holding';
+
+  @override
+  String get voiceAccessibleFinish => 'Finish recording and review';
+
+  @override
+  String get voiceAccessibleCancel => 'Cancel recording';
+
+  @override
+  String get voiceReviewTitle => 'Review voice command';
+
+  @override
   String get voiceListeningNow => 'Listening… speak now';
 
   @override
@@ -2390,24 +2399,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voiceLowStock => 'low stock';
-
-  @override
-  String get voiceIdleHint => 'Tap the mic and say, for example:';
-
-  @override
-  String get voiceExample1 => '\"do Coke, teen Maggi\"';
-
-  @override
-  String get voiceExample2 => '\"GPay karo\"';
-
-  @override
-  String get voiceExample3 => '\"Rahul customer\"';
-
-  @override
-  String get voiceMicStart => 'Start listening';
-
-  @override
-  String get voiceMicStop => 'Stop listening';
 
   @override
   String voiceActSetQty(String item, int qty) {

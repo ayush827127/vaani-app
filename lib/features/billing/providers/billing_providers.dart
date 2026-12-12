@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/services/voice_trace.dart';
 
 class VoiceBillingEntry {
-  const VoiceBillingEntry(this.transcript);
+  const VoiceBillingEntry(this.transcript, {this.trace});
 
-  final String? transcript;
+  final String transcript;
+  final VoiceTrace? trace;
 }
 
 final voiceTriggerProvider = StateProvider<VoiceBillingEntry?>((ref) => null);

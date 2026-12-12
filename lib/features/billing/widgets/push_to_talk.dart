@@ -1,25 +1,30 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/services/voice_capture.dart';
 import '../../../core/services/voice_recognition_service.dart';
+import '../../../core/services/voice_trace.dart';
 import '../../../l10n/l10n_extensions.dart';
 import '../providers/billing_providers.dart';
 import '../utils/billing_entry.dart';
 import 'voice_sheet_view.dart';
 
-/// The same hold lifecycle powers both Speak controls.
 class PushToTalk extends ConsumerStatefulWidget {
   const PushToTalk({
     super.key,
     required this.child,
+    required this.label,
+    required this.control,
     this.onRecordingChanged,
     this.createCapture,
     this.onFinished,
   });
 
   final Widget child;
+  final String label;
+  final String control;
   final ValueChanged<bool>? onRecordingChanged;
   @visibleForTesting
   final VoiceCapture? Function(ValueChanged<String> onWords)? createCapture;
@@ -32,18 +37,39 @@ class PushToTalk extends ConsumerStatefulWidget {
 
 class _PushToTalkState extends ConsumerState<PushToTalk> {
   VoiceCapture? _capture;
+  VoiceTrace? _pointerTrace;
+  int? _pointer;
   bool _released = false;
+  bool _accessible = false;
 
-  Future<void> _hold(LongPressStartDetails _) async {
-    if (_capture != null) return;
+  void _hint() => _showMessage(context.l10n.voiceHoldHint);
+
+  void _pointerDown(PointerDownEvent event) {
+    if (_pointer != null) return;
+    _pointer = event.pointer;
+    _pointerTrace = VoiceTrace(widget.control)..event('pointer_down');
+  }
+
+  void _pointerEnded(PointerEvent event, String stage) {
+    if (_pointer != event.pointer) return;
+    _pointerTrace?.event(stage);
+    _pointer = null;
+  }
+
+  Future<void> _hold(VoiceTrace trace, {required bool accessible}) async {
+    if (_capture != null) {
+      trace.event('capture_busy');
+      return;
+    }
     if (widget.createCapture == null && !isBillingEnabled(ref)) {
       showBillingUpgradeMessage(context);
       return;
     }
     _released = false;
-    final startup = Stopwatch()..start();
     void onWords(String words) {
-      if (mounted && !_released) ref.read(pttPartialTranscriptProvider.notifier).state = words;
+      if (mounted && !_released) {
+        ref.read(pttPartialTranscriptProvider.notifier).state = words;
+      }
     }
 
     final create = widget.createCapture;
@@ -51,6 +77,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
         ? create(onWords)
         : VoiceRecognitionService.instance.capture(
             context,
+            trace: trace,
             onWords: onWords,
             onEnded: () {
               if (mounted && !_released && _capture != null) _resetDisplay();
@@ -58,16 +85,19 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
             localeId: Localizations.localeOf(context).languageCode == 'hi'
                 ? 'hi_IN'
                 : 'en_IN',
-            pauseFor: const Duration(seconds: 15),
           );
-    if (capture == null) return;
+    if (capture == null) {
+      trace.event('recognizer_owned_by_other_control');
+      return;
+    }
     _capture = capture;
+    setState(() => _accessible = accessible);
     onWords('');
     var ready = false;
     try {
       ready = await capture.start();
-    } catch (_) {
-      // Treat platform start errors as unavailable.
+    } catch (error) {
+      trace.event('listen_error type=${error.runtimeType}');
     }
     if (!mounted || _capture != capture || _released) return;
     if (!ready) {
@@ -75,28 +105,36 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
       if (mounted) _showMessage(context.l10n.voiceMicUnavailableBody);
       return;
     }
+    if (capture.hasEnded) return;
     ref.read(pttRecordingProvider.notifier).state = true;
     widget.onRecordingChanged?.call(true);
-    debugPrint('[VoiceHold] listening ready in ${startup.elapsedMilliseconds}ms');
+    trace.event('recording_indicator_on');
     HapticFeedback.mediumImpact();
   }
 
-  Future<void> _release(LongPressEndDetails _) async {
+  Future<void> _release() async {
     final capture = _capture;
     if (capture == null || _released) return;
+    capture.trace?.event(_accessible ? 'accessible_finish' : 'hold_released');
     _released = true;
     _resetDisplay();
-    final finalization = Stopwatch()..start();
     final transcript = await capture.finish();
-    debugPrint('[VoiceHold] release resolved in ${finalization.elapsedMilliseconds}ms, final=${transcript.isNotEmpty}');
     if (!mounted || _capture != capture) return;
     _capture = null;
+    setState(() => _accessible = false);
     if (transcript.isEmpty) {
-      _showMessage(voiceFailureMessage(context.l10n, VoiceFailure.noSpeech));
+      final error = capture.nativeError;
+      if (error == 'error_network' || error == 'error_network_timeout') {
+        _showMessage(context.l10n.voiceOfflineTitle);
+      } else if (error == null || error == 'error_no_match' || error == 'error_speech_timeout') {
+        _showMessage(voiceFailureMessage(context.l10n, VoiceFailure.noSpeech));
+      } else {
+        _showMessage(context.l10n.voiceMicUnavailableBody);
+      }
     } else if (widget.onFinished case final callback?) {
       callback(transcript);
     } else {
-      openVoiceBilling(context, ref, transcript: transcript);
+      openVoiceBilling(context, ref, transcript: transcript, trace: capture.trace);
     }
   }
 
@@ -111,12 +149,15 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     if (capture == null) return;
     _capture = null;
     _released = true;
+    setState(() => _accessible = false);
     _resetDisplay();
     await capture.cancel();
   }
 
   void _showMessage(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
@@ -127,14 +168,47 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
 
   @override
   Widget build(BuildContext context) {
-    return Listener(
-      onPointerCancel: (_) => _cancel(),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onLongPressStart: _hold,
-        onLongPressEnd: _release,
-        onLongPressCancel: _cancel,
-        child: widget.child,
+    final l10n = context.l10n;
+    return Semantics(
+      button: true,
+      label: widget.label,
+      hint: l10n.voiceHoldHint,
+      excludeSemantics: true,
+      onTap: _hint,
+      customSemanticsActions: {
+        if (_accessible) ...{
+          CustomSemanticsAction(label: l10n.voiceAccessibleFinish): _release,
+          CustomSemanticsAction(label: l10n.voiceAccessibleCancel): _cancel,
+        } else
+          CustomSemanticsAction(label: l10n.voiceAccessibleStart): () {
+            _hold(VoiceTrace(widget.control)..event('accessible_start'), accessible: true);
+          },
+      },
+      child: Listener(
+        onPointerDown: _pointerDown,
+        onPointerUp: (event) => _pointerEnded(event, 'pointer_up'),
+        onPointerCancel: (event) {
+          if (_pointer != event.pointer) return;
+          _pointerEnded(event, 'pointer_cancel');
+          if (!_accessible && !_released) _cancel();
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: _hint,
+          onLongPressStart: (_) {
+            final trace = _pointerTrace ?? VoiceTrace(widget.control);
+            trace.event('hold_recognized');
+            _hold(trace, accessible: false);
+          },
+          onLongPressEnd: (_) {
+            if (!_accessible) _release();
+          },
+          onLongPressCancel: () {
+            if (!_accessible && !_released) _cancel();
+          },
+          child: widget.child,
+        ),
       ),
     );
   }

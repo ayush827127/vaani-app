@@ -105,7 +105,7 @@ void main() {
         ];
         await tester.pumpWidget(app(
           Column(children: [
-            const VoiceSheetView(phase: VoicePhase.listening, transcript: 'teen maggi'),
+            const VoiceSheetView(phase: VoicePhase.processing, transcript: 'teen maggi'),
             const Divider(height: 32),
             VoiceSheetView(
                 phase: VoicePhase.review,
@@ -113,12 +113,11 @@ void main() {
                 lines: lines,
                 applyCount: 2,
                 onApply: () {},
-                onSpeakAgain: () {},
                 onTranscriptCorrected: (_) {}),
             const Divider(height: 32),
             VoiceSheetView(phase: VoicePhase.offline, transcript: 'teen maggi', onRetry: () {}, onTranscriptCorrected: (_) {}),
             const Divider(height: 32),
-            VoiceSheetView(phase: VoicePhase.permissionDenied, onRetry: () {}, onOpenSettings: () {}),
+            VoiceSheetView(phase: VoicePhase.service, transcript: 'teen maggi', onRetry: () {}),
           ]),
           dark: dark,
           lang: lang,

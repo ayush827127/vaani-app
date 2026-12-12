@@ -7,7 +7,8 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../../core/services/voice_capture.dart';
+import '../../../core/services/voice_trace.dart';
+import '../widgets/push_to_talk.dart';
 import '../services/voice_action_parser.dart';
 import '../services/action_executor.dart';
 import '../../../core/theme/app_colors.dart';
@@ -27,9 +28,7 @@ import '../../../shared/widgets/quantity_stepper.dart';
 import '../../../shared/widgets/barcode_scanner_screen.dart';
 import '../../../core/utils/permission_service.dart';
 import '../../../core/utils/phone_validator.dart';
-import '../../../core/services/voice_recognition_service.dart';
 import '../widgets/payment_bottom_sheet.dart';
-import 'package:permission_handler/permission_handler.dart';
 import '../widgets/voice_sheet_view.dart';
 import '../../../l10n/l10n_extensions.dart';
 
@@ -455,7 +454,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
         parser: _voiceParser,
         setupFailure: _voiceSetupFailure,
         initialTranscript: entry.transcript,
-        onApplied: entry.transcript == null ? null : _speakAppliedVoice,
+        onApplied: _speakAppliedVoice,
+        trace: entry.trace,
         discountType: _discountType,
         discountValue: _discountValue,
         taxType: _taxOverrideType,
@@ -1106,6 +1106,17 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
                 color: c.textPrimary,
+              ),
+            ),
+          ),
+          PushToTalk(
+            label: l10n.speakBillAction,
+            control: 'new_bill',
+            child: SizedBox.square(
+              dimension: 48,
+              child: Icon(
+                ref.watch(pttRecordingProvider) ? Icons.graphic_eq_rounded : Icons.mic_rounded,
+                color: c.brand,
               ),
             ),
           ),
@@ -2351,7 +2362,8 @@ class _VoiceSheet extends ConsumerStatefulWidget {
   final List<Customer> customers;
   final VoiceActionParser? parser;
   final VoiceFailure setupFailure;
-  final String? initialTranscript;
+  final String initialTranscript;
+  final VoiceTrace? trace;
   final void Function(List<VoiceAction>, List<String>)? onApplied;
   final String discountType;
   final double discountValue;
@@ -2370,7 +2382,8 @@ class _VoiceSheet extends ConsumerStatefulWidget {
     required this.customers,
     this.parser,
     required this.setupFailure,
-    this.initialTranscript,
+    required this.initialTranscript,
+    this.trace,
     this.onApplied,
     required this.discountType,
     required this.discountValue,
@@ -2389,123 +2402,20 @@ class _VoiceSheet extends ConsumerStatefulWidget {
   ConsumerState<_VoiceSheet> createState() => _VoiceSheetState();
 }
 
-class _VoiceSheetState extends ConsumerState<_VoiceSheet>
-    with SingleTickerProviderStateMixin {
-  final _voice = VoiceRecognitionService.instance;
-  VoiceCapture? _capture;
-  bool _startingSpeech = false;
-  bool _isListening = false;
-  bool _speechAvailable = false;
-  int _parseRequest = 0;
-  String _recognized = '';
+class _VoiceSheetState extends ConsumerState<_VoiceSheet> {
+  late String _recognized = widget.initialTranscript;
   List<VoiceAction> _parsedActions = [];
-  bool _isParsingAI = false;
+  bool _isParsingAI = true;
   bool _isApplying = false;
-  // Voice-state flags (UX-2): set by the init/parse steps, drawn by VoiceSheetView.
-  bool _initDone = false;
-  bool _permissionDenied = false;
+  int _parseRequest = 0;
   VoiceFailure? _failure;
-  late AnimationController _pulse;
-  late Animation<double> _pulseAnim;
 
   @override
   void initState() {
     super.initState();
-    _pulse = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 700))
-      ..repeat(reverse: true);
-    _pulseAnim = Tween<double>(begin: 0.92, end: 1.08)
-        .animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final transcript = widget.initialTranscript;
-      if (transcript == null) {
-        _startListening();
-      } else {
-        setState(() {
-          _initDone = true;
-          _speechAvailable = true;
-          _recognized = transcript;
-        });
-        _parseResults(transcript);
-      }
+      if (mounted) _parseResults(_recognized);
     });
-  }
-
-  Future<void> _startListening() async {
-    if (_capture != null || _startingSpeech || _isParsingAI) return;
-    _voice.resetForRetry();
-    final capture = _voice.capture(
-      context,
-      onWords: (words) {
-        if (mounted) setState(() => _recognized = words);
-      },
-      onEnded: _stopAndParse,
-      localeId: Localizations.localeOf(context).languageCode == 'hi' ? 'hi_IN' : 'en_IN',
-      pauseFor: const Duration(seconds: 2),
-    );
-    if (capture == null) return;
-    _capture = capture;
-    setState(() {
-      _startingSpeech = true;
-      _recognized = '';
-      _parsedActions = [];
-      _failure = null;
-    });
-    var ready = false;
-    try {
-      ready = await capture.start();
-    } catch (_) {
-      // Treat platform start errors as unavailable.
-    }
-    if (!mounted || _capture != capture || _isParsingAI) return;
-    var denied = false;
-    if (!ready) {
-      _capture = null;
-      await capture.cancel();
-      denied = !(await Permission.microphone.status).isGranted;
-    }
-    if (!mounted) return;
-    setState(() {
-      _startingSpeech = false;
-      _isListening = ready;
-      _speechAvailable = ready;
-      _permissionDenied = denied;
-      _initDone = true;
-    });
-  }
-
-  Future<void> _stopAndParse() async {
-    final capture = _capture;
-    if (capture == null || _isParsingAI) return;
-    setState(() {
-      _isListening = false;
-      _startingSpeech = false;
-      _isParsingAI = true;
-    });
-    final transcript = await capture.finish();
-    if (!mounted) return;
-    _capture = null;
-    if (transcript.isEmpty) {
-      setState(() {
-        _isParsingAI = false;
-        _recognized = '';
-        _failure = VoiceFailure.noSpeech;
-      });
-      return;
-    }
-    setState(() => _recognized = transcript);
-    await _parseResults(transcript);
-  }
-
-  /// Retry keeps the transcript: nothing has to be spoken again, and the cart
-  /// is never touched until the user taps Apply.
-  Future<void> _retry() async {
-    if (_recognized.isNotEmpty && _failure != VoiceFailure.noSpeech) {
-      await _parseResults(_recognized);
-    } else {
-      await _startListening();
-    }
   }
 
   Future<void> _parseResults(String input) async {
@@ -2541,25 +2451,30 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
     VoiceParseResult? result;
     String? thrown;
     try {
-      result = await widget.parser!.parse(input, ctx);
-    } catch (e, st) {
+      widget.trace?.event('parser_request attempt=$request chars=${input.length}');
+      result = await widget.parser!.parse(input, ctx, trace: widget.trace);
+    } catch (e) {
       thrown = '[voice-api] ${e.runtimeType}';
-      debugPrint('[VoiceSheet] parse() threw: $e\n$st');
     }
 
     if (!mounted || request != _parseRequest) return;
     final failed = result == null || !result.succeeded;
+    widget.trace?.event('parser_outcome attempt=$request actions=${result?.actions.length ?? 0} success=${!failed}');
     setState(() {
       _parsedActions = result?.actions ?? [];
       _isParsingAI = false;
       if (failed) {
         // Keep the technical reason in the log only; the panel shows a
         // localized, actionable message.
-        debugPrint('[VoiceSheet] parse failed: ${result?.failureReason ?? thrown}');
         _failure = classifyVoiceFailure(result?.failureReason ?? thrown);
         _parsedActions = [];
       }
     });
+    if (!failed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && request == _parseRequest) widget.trace?.event('review_rendered attempt=$request');
+    });
+    }
   }
 
   void _applyActions() {
@@ -2571,6 +2486,7 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
     };
     final executor = ActionExecutor(ref: ref, itemsById: itemsById);
     final execResult = executor.execute(_parsedActions);
+    widget.trace?.event('apply_to_cart actions=${_parsedActions.length} errors=${execResult.errors.length}');
 
     // Trigger parent callbacks for non-cart state changes
     if (execResult.discountChanged) {
@@ -2627,35 +2543,16 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
     }
   }
 
-  @override
-  void dispose() {
-    _capture?.cancel();
-    _pulse.dispose();
-    super.dispose();
-  }
-
   VoicePhase get _phase {
     if (_isParsingAI) return VoicePhase.processing;
-    if (_isListening) return VoicePhase.listening;
-    if (!_initDone) return VoicePhase.idle;
-    if (!_speechAvailable) {
-      return _permissionDenied ? VoicePhase.permissionDenied : VoicePhase.micUnavailable;
-    }
-    switch (_failure) {
-      case VoiceFailure.noSpeech:
-        return VoicePhase.noSpeech;
-      case VoiceFailure.offline:
-        return VoicePhase.offline;
-      case VoiceFailure.notUnderstood:
-        return VoicePhase.notUnderstood;
-      case VoiceFailure.service:
-        return VoicePhase.service;
-      case VoiceFailure.signIn:
-        return VoicePhase.signIn;
-      case null:
-        break;
-    }
-    return _parsedActions.isNotEmpty ? VoicePhase.review : VoicePhase.idle;
+    return switch (_failure) {
+      VoiceFailure.noSpeech => VoicePhase.noSpeech,
+      VoiceFailure.offline => VoicePhase.offline,
+      VoiceFailure.notUnderstood => VoicePhase.notUnderstood,
+      VoiceFailure.service => VoicePhase.service,
+      VoiceFailure.signIn => VoicePhase.signIn,
+      null => VoicePhase.review,
+    };
   }
 
   @override
@@ -2693,9 +2590,7 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
             ),
             const SizedBox(height: 20),
             Flexible(
-              child: AnimatedBuilder(
-                animation: _pulseAnim,
-                builder: (_, __) => VoiceSheetView(
+              child: VoiceSheetView(
                   phase: _phase,
                   transcript: _recognized,
                   lines: lines,
@@ -2705,17 +2600,13 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
                       l10n.voiceActSetQty(line.item.name, line.quantity),
                   ],
                   applyCount: validCount,
-                  pulse: _pulseAnim.value > 1.0,
-                  onMic: (_isListening ? _stopAndParse : _startListening),
                   onApply: _applyActions,
-                  onRetry: _retry,
-                  onSpeakAgain: _startListening,
-                  onOpenSettings: () => openAppSettings(),
+                  onRetry: () => _parseResults(_recognized),
+                  onDismiss: () => Navigator.of(context).pop(),
                   onTranscriptCorrected: (text) {
                     setState(() => _recognized = text);
                     _parseResults(text);
                   },
-                ),
               ),
             ),
           ],

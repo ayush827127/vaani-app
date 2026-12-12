@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import '../utils/permission_service.dart';
 import 'voice_capture.dart';
+import 'voice_trace.dart';
 
 /// One shared [SpeechToText] instance + initialization state for the whole
 /// app. Previously each voice entry point (push-to-talk in the main shell,
@@ -28,10 +29,11 @@ class VoiceRecognitionService {
     required void Function(String) onWords,
     required void Function() onEnded,
     required String localeId,
-    required Duration pauseFor,
+    required VoiceTrace trace,
   }) {
     if (_capture != null) return null;
     final capture = VoiceCapture(
+      trace: trace,
       onWords: onWords,
       onEnded: onEnded,
       stop: speech.stop,
@@ -39,33 +41,37 @@ class VoiceRecognitionService {
       onClosed: () => _capture = null,
       start: (attempt) async {
         var listeningRequested = false;
+        trace.event('microphone_init_start');
         final ready = await ensureReady(
           context,
-          onError: (_) {
-            if (listeningRequested) attempt.ended();
+          onError: (error) {
+            if (listeningRequested) attempt.failed(error.errorMsg as String);
           },
           onStatus: (status) {
-            if (listeningRequested &&
-                (status == SpeechToText.doneStatus || status == SpeechToText.notListeningStatus)) {
-              attempt.ended();
-            }
+            if (!listeningRequested) return;
+            trace.event('recognizer_status $status');
+            if (status == SpeechToText.doneStatus) attempt.ended();
           },
         );
+        trace.event('microphone_init_complete ready=$ready');
         if (!ready || !attempt.canStartListening) return false;
         listeningRequested = true;
+        trace.event('listen_requested locale=$localeId');
         await speech.listen(
           onResult: (result) => attempt.result(
             result.recognizedWords,
             isFinal: result.finalResult,
           ),
           listenOptions: SpeechListenOptions(
-            pauseFor: pauseFor,
+            pauseFor: const Duration(seconds: 15),
+            onDevice: const bool.fromEnvironment('VAANI_QA_LOCAL_SPEECH'),
             listenFor: const Duration(minutes: 2),
             localeId: localeId,
             partialResults: true,
             cancelOnError: true,
           ),
         );
+        trace.event('listen_returned');
         return true;
       },
     );

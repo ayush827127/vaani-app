@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'voice_trace.dart';
+
 /// Owns one recognition attempt. Partial words are display-only.
 class VoiceCapture {
   VoiceCapture({
@@ -9,7 +11,8 @@ class VoiceCapture {
     required void Function() onClosed,
     required this.onWords,
     required this.onEnded,
-    this.finalWait = const Duration(seconds: 2),
+    this.trace,
+    this.finalWait = const Duration(seconds: 4),
   })  : _start = start,
         _stop = stop,
         _cancel = cancel,
@@ -22,6 +25,8 @@ class VoiceCapture {
   final void Function(String) onWords;
   final void Function() onEnded;
   final Duration finalWait;
+  final VoiceTrace? trace;
+  String? nativeError;
   final _final = Completer<String>();
   late final Future<bool> _starting;
   Future<String>? _finishing;
@@ -30,14 +35,28 @@ class VoiceCapture {
   bool _ended = false;
   bool _closed = false;
 
+  bool get hasEnded => _ended;
+
   bool get canStartListening => _acceptsResults && !_released;
 
   Future<bool> start() => _starting = _start(this);
 
   void result(String words, {required bool isFinal}) {
-    if (!_acceptsResults || _final.isCompleted) return;
+    if (!_acceptsResults || _final.isCompleted) {
+      trace?.event('callback_ignored final=$isFinal');
+      return;
+    }
+    trace?.event(isFinal ? 'final_result chars=${words.length}' : 'partial_result chars=${words.length}');
     onWords(words);
     if (isFinal) _final.complete(words.trim());
+  }
+
+  void failed(String code) {
+    if (!_acceptsResults) return;
+    nativeError = code;
+    trace?.event('recognizer_error code=$code');
+    if (!_final.isCompleted) _final.complete('');
+    ended();
   }
 
   void ended() {
@@ -55,8 +74,14 @@ class VoiceCapture {
     try {
       final started = await _starting;
       if (!started || !_acceptsResults) return '';
-      if (!_ended) await _stop();
+      if (!_ended) {
+        trace?.event('stop_requested');
+        await _stop();
+        trace?.event('stop_returned');
+      }
+      trace?.event('awaiting_final');
       final transcript = await _final.future.timeout(finalWait, onTimeout: () => '');
+      trace?.event(transcript.isEmpty ? 'no_final' : 'final_accepted');
       if (transcript.isEmpty && _acceptsResults) await _cancel();
       return _acceptsResults ? transcript : '';
     } catch (_) {
@@ -69,6 +94,7 @@ class VoiceCapture {
   Future<void> cancel() async {
     if (!_acceptsResults) return;
     _acceptsResults = false;
+    trace?.event('capture_cancelled');
     if (!_final.isCompleted) _final.complete('');
     try {
       if (await _starting) await _cancel();

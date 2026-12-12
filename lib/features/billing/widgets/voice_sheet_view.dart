@@ -9,12 +9,8 @@ import '../services/voice_action_parser.dart';
 /// Every distinct state the voice sheet can be in. The sheet's logic decides
 /// which one applies; [VoiceSheetView] only draws it.
 enum VoicePhase {
-  idle,
-  listening,
   processing,
   review,
-  permissionDenied,
-  micUnavailable,
   noSpeech,
   offline,
   notUnderstood,
@@ -134,14 +130,10 @@ class VoiceSheetView extends StatefulWidget {
   final int applyCount;
   final String? reviewSubtotal;
   final List<String> reviewItems;
-  final bool pulse;
 
-  /// Mic button: start when not listening, stop when listening.
-  final VoidCallback? onMic;
   final VoidCallback? onApply;
   final VoidCallback? onRetry;
-  final VoidCallback? onSpeakAgain;
-  final VoidCallback? onOpenSettings;
+  final VoidCallback? onDismiss;
 
   /// Called with the corrected text when the user edits the transcript.
   final ValueChanged<String>? onTranscriptCorrected;
@@ -154,12 +146,9 @@ class VoiceSheetView extends StatefulWidget {
     this.applyCount = 0,
     this.reviewSubtotal,
     this.reviewItems = const [],
-    this.pulse = false,
-    this.onMic,
     this.onApply,
     this.onRetry,
-    this.onSpeakAgain,
-    this.onOpenSettings,
+    this.onDismiss,
     this.onTranscriptCorrected,
   });
 
@@ -175,7 +164,7 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
   void didUpdateWidget(covariant VoiceSheetView old) {
     super.didUpdateWidget(old);
     if (old.transcript != widget.transcript && !_editing) _ctrl.text = widget.transcript;
-    if (widget.phase == VoicePhase.listening || widget.phase == VoicePhase.processing) {
+    if (widget.phase == VoicePhase.processing) {
       _editing = false;
     }
   }
@@ -187,12 +176,8 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
   }
 
   String _title(AppLocalizations l10n) => switch (widget.phase) {
-        VoicePhase.idle => l10n.tapMicToSpeak,
-        VoicePhase.listening => l10n.voiceListeningNow,
         VoicePhase.processing => l10n.voiceProcessing,
-        VoicePhase.review => l10n.tapMicSpeakAgain,
-        VoicePhase.permissionDenied => l10n.voicePermissionTitle,
-        VoicePhase.micUnavailable => l10n.voiceMicUnavailableTitle,
+        VoicePhase.review => l10n.voiceReviewTitle,
         VoicePhase.noSpeech => l10n.voiceNoSpeechTitle,
         VoicePhase.offline => l10n.voiceOfflineTitle,
         VoicePhase.notUnderstood => l10n.voiceNotUnderstoodTitle,
@@ -201,8 +186,6 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
       };
 
   String? _body(AppLocalizations l10n) => switch (widget.phase) {
-        VoicePhase.permissionDenied => l10n.voicePermissionBody,
-        VoicePhase.micUnavailable => l10n.voiceMicUnavailableBody,
         VoicePhase.noSpeech => l10n.voiceNoSpeechBody,
         VoicePhase.offline => l10n.voiceOfflineBody,
         VoicePhase.notUnderstood => l10n.voiceNotUnderstoodBody,
@@ -212,8 +195,6 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
       };
 
   bool get _isProblem => switch (widget.phase) {
-        VoicePhase.permissionDenied ||
-        VoicePhase.micUnavailable ||
         VoicePhase.noSpeech ||
         VoicePhase.offline ||
         VoicePhase.notUnderstood ||
@@ -227,61 +208,21 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l10n = context.l10n;
-    final listening = widget.phase == VoicePhase.listening;
     final processing = widget.phase == VoicePhase.processing;
     final body = _body(l10n);
     final hasTranscript = widget.transcript.isNotEmpty;
     final canEditTranscript = hasTranscript &&
-        !listening &&
-        !processing &&
-        widget.onTranscriptCorrected != null &&
-        widget.phase != VoicePhase.permissionDenied &&
-        widget.phase != VoicePhase.micUnavailable;
+        !processing && widget.onTranscriptCorrected != null;
     final hasUnmatched = widget.lines.any((l) => l.tone != VoiceLineTone.ok);
 
-    final micColor = listening ? c.danger : c.brand;
     return SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // ── Mic ───────────────────────────────────────────────────────────
-          Center(
-            child: Semantics(
-              button: true,
-              enabled: widget.onMic != null,
-              label: listening ? l10n.voiceMicStop : l10n.voiceMicStart,
-              child: ExcludeSemantics(
-                child: Transform.scale(
-                  scale: listening && widget.pulse ? 1.06 : 1.0,
-                  child: InkResponse(
-                    onTap: processing ? null : widget.onMic,
-                    radius: 56,
-                    child: Container(
-                      width: 96,
-                      height: 96,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: widget.onMic == null && !listening
-                            ? c.surfaceAlt
-                            : (listening ? AppColors.error : AppColors.primary),
-                        boxShadow: [
-                          BoxShadow(color: micColor.withValues(alpha: 0.35), blurRadius: 24, spreadRadius: 2),
-                        ],
-                      ),
-                      child: processing
-                          ? const Padding(
-                              padding: EdgeInsets.all(30),
-                              child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white),
-                            )
-                          : Icon(listening ? Icons.stop_rounded : Icons.mic_rounded,
-                              size: 46, color: Colors.white),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          if (processing)
+            const Center(child: CircularProgressIndicator()),
           const SizedBox(height: 14),
           // ── Status ────────────────────────────────────────────────────────
           Semantics(
@@ -407,12 +348,6 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
               icon: const Icon(Icons.check_rounded, size: 20),
               label: Text(l10n.voiceApplyChanges(widget.applyCount)),
             ),
-            const SizedBox(height: 4),
-            TextButton(
-              style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-              onPressed: widget.onSpeakAgain,
-              child: Text(l10n.speakAgain),
-            ),
             if (widget.reviewSubtotal != null) ...[
               const Divider(),
               for (final line in widget.reviewItems) Text(line),
@@ -426,14 +361,6 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: c.textSecondary, fontSize: 12)),
             const SizedBox(height: 8),
-            if (widget.phase == VoicePhase.permissionDenied)
-              FilledButton.icon(
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                onPressed: widget.onOpenSettings,
-                icon: const Icon(Icons.settings_rounded, size: 20),
-                label: Text(l10n.voiceOpenSettings),
-              ),
-            if (widget.phase == VoicePhase.permissionDenied) const SizedBox(height: 8),
             FilledButton.tonal(
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               onPressed: widget.onRetry,
@@ -441,24 +368,12 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
             ),
           ],
           // ── Idle hint ─────────────────────────────────────────────────────
-          if (widget.phase == VoicePhase.idle) ...[
-            const SizedBox(height: 14),
-            Text(l10n.voiceIdleHint,
-                textAlign: TextAlign.center, style: TextStyle(color: c.textSecondary, fontSize: 13)),
-            const SizedBox(height: 6),
-            Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 6,
-              children: [l10n.voiceExample1, l10n.voiceExample2, l10n.voiceExample3]
-                  .map((s) => Chip(
-                        label: Text(s, style: TextStyle(fontSize: 12, color: c.textSecondary)),
-                        backgroundColor: c.surfaceAlt,
-                        side: BorderSide(color: c.surfaceBorder),
-                      ))
-                  .toList(),
+          if (widget.onDismiss != null)
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              onPressed: widget.onDismiss,
+              child: Text(l10n.cancel),
             ),
-          ],
           const SizedBox(height: 8),
         ],
       ),

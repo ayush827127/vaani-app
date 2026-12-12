@@ -13,7 +13,6 @@ import '../../features/home/screens/home_screen.dart';
 import '../../features/billing/screens/billing_screen.dart';
 import '../../features/billing/screens/bills_screen.dart';
 import '../../features/billing/screens/bill_detail_screen.dart';
-import '../../features/billing/screens/voice_billing_screen.dart';
 import '../../features/billing/screens/invoice_preview_screen.dart';
 import '../../features/inventory/screens/inventory_screen.dart';
 import '../../features/inventory/screens/add_item_screen.dart';
@@ -190,7 +189,7 @@ GoRouter createRouter() => GoRouter(
                 GoRoute(
                   path: 'voice',
                   parentNavigatorKey: _rootKey,
-                  builder: (_, __) => const VoiceBillingScreen(),
+                  redirect: (_, __) => '/billing',
                 ),
                 GoRoute(
                   path: 'invoice',

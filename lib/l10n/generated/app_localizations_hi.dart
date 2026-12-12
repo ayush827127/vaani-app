@@ -844,12 +844,6 @@ class AppLocalizationsHi extends AppLocalizations {
   String get listeningTapToStop => 'सुन रहे हैं... रोकने के लिए टैप करें';
 
   @override
-  String get tapMicSpeakAgain => 'फिर से बोलने के लिए माइक टैप करें';
-
-  @override
-  String get tapMicToSpeak => 'बोलने के लिए माइक टैप करें';
-
-  @override
   String get micUnavailable => 'माइक्रोफ़ोन उपलब्ध नहीं है';
 
   @override
@@ -2293,6 +2287,21 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get voiceHoldHint => 'बोलने के लिए दबाकर रखें';
+
+  @override
+  String get voiceAccessibleStart => 'दबाकर रखे बिना रिकॉर्डिंग शुरू करें';
+
+  @override
+  String get voiceAccessibleFinish => 'रिकॉर्डिंग खत्म करें और समीक्षा करें';
+
+  @override
+  String get voiceAccessibleCancel => 'रिकॉर्डिंग रद्द करें';
+
+  @override
+  String get voiceReviewTitle => 'वॉइस कमांड की समीक्षा करें';
+
+  @override
   String get voiceListeningNow => 'सुन रहे हैं… अब बोलिए';
 
   @override
@@ -2387,24 +2396,6 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get voiceLowStock => 'स्टॉक कम';
-
-  @override
-  String get voiceIdleHint => 'माइक दबाकर बोलें, जैसे:';
-
-  @override
-  String get voiceExample1 => '\"दो कोक, तीन मैगी\"';
-
-  @override
-  String get voiceExample2 => '\"जीपे करो\"';
-
-  @override
-  String get voiceExample3 => '\"राहुल ग्राहक\"';
-
-  @override
-  String get voiceMicStart => 'सुनना शुरू करें';
-
-  @override
-  String get voiceMicStop => 'सुनना बंद करें';
 
   @override
   String voiceActSetQty(String item, int qty) {

@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import '../../features/printer/providers/printer_provider.dart';
 import '../../l10n/l10n_extensions.dart';
-import '../../features/billing/utils/billing_entry.dart';
 import '../../features/billing/widgets/push_to_talk.dart';
 
 class MainShell extends ConsumerStatefulWidget {
@@ -241,16 +240,10 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
     const ringColor = AppColors.primaryLight;
 
     return Expanded(
-      child: Semantics(
-        button: true,
+      child: PushToTalk(
         label: widget.label,
-        excludeSemantics: true,
-        onTap: () => openVoiceBilling(context, ref),
-        child: PushToTalk(
+        control: 'footer',
         onRecordingChanged: _recordingChanged,
-        child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => openVoiceBilling(context, ref),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -328,9 +321,7 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
           ],
         ),
       ),
-        ),
-      ),
-    );
+      );
   }
 }
 

@@ -1688,18 +1688,6 @@ abstract class AppLocalizations {
   /// **'Listening... tap to stop'**
   String get listeningTapToStop;
 
-  /// No description provided for @tapMicSpeakAgain.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap mic to speak again'**
-  String get tapMicSpeakAgain;
-
-  /// No description provided for @tapMicToSpeak.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap mic to speak'**
-  String get tapMicToSpeak;
-
   /// No description provided for @micUnavailable.
   ///
   /// In en, this message translates to:
@@ -4262,6 +4250,36 @@ abstract class AppLocalizations {
   /// **'Price for {name}'**
   String priceFieldLabel(String name);
 
+  /// No description provided for @voiceHoldHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold to speak'**
+  String get voiceHoldHint;
+
+  /// No description provided for @voiceAccessibleStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start recording without holding'**
+  String get voiceAccessibleStart;
+
+  /// No description provided for @voiceAccessibleFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish recording and review'**
+  String get voiceAccessibleFinish;
+
+  /// No description provided for @voiceAccessibleCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel recording'**
+  String get voiceAccessibleCancel;
+
+  /// No description provided for @voiceReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Review voice command'**
+  String get voiceReviewTitle;
+
   /// No description provided for @voiceListeningNow.
   ///
   /// In en, this message translates to:
@@ -4429,42 +4447,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'low stock'**
   String get voiceLowStock;
-
-  /// No description provided for @voiceIdleHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap the mic and say, for example:'**
-  String get voiceIdleHint;
-
-  /// No description provided for @voiceExample1.
-  ///
-  /// In en, this message translates to:
-  /// **'\"do Coke, teen Maggi\"'**
-  String get voiceExample1;
-
-  /// No description provided for @voiceExample2.
-  ///
-  /// In en, this message translates to:
-  /// **'\"GPay karo\"'**
-  String get voiceExample2;
-
-  /// No description provided for @voiceExample3.
-  ///
-  /// In en, this message translates to:
-  /// **'\"Rahul customer\"'**
-  String get voiceExample3;
-
-  /// No description provided for @voiceMicStart.
-  ///
-  /// In en, this message translates to:
-  /// **'Start listening'**
-  String get voiceMicStart;
-
-  /// No description provided for @voiceMicStop.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop listening'**
-  String get voiceMicStop;
 
   /// No description provided for @voiceActSetQty.
   ///

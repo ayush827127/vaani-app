@@ -47,27 +47,29 @@ class _Speech {
 }
 
 void main() {
-  testWidgets('tap stays separate, each hold waits for release and a final transcript',
+  testWidgets('tap only hints, each hold waits for release and a final transcript',
       (tester) async {
     final speech = _Speech()..ready.complete();
     final submitted = <String>[];
-    var taps = 0;
     await tester.pumpWidget(ProviderScope(
       child: MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: PushToTalk(
+            label: 'Speak',
+            control: 'test',
             createCapture: speech.capture,
             onFinished: submitted.add,
-            child: TextButton(onPressed: () => taps++, child: const Text('Speak')),
+            child: const SizedBox(width: 100, height: 56, child: Text('Speak')),
           ),
         ),
       ),
     ));
     final button = find.text('Speak');
     await tester.tap(button);
-    expect(taps, 1);
+    await tester.pump();
+    expect(find.text('Press and hold to speak'), findsOneWidget);
     expect(speech.starts, 0);
 
     for (final text in ['two pens', 'three pens']) {
@@ -78,6 +80,8 @@ void main() {
       await gesture.up();
       await tester.pump();
       expect(submitted, isNot(contains('old partial')));
+      await tester.tap(button);
+      await tester.pump();
       speech.attempt.result(text, isFinal: true);
       speech.attempt.ended();
       speech.attempt.ended();
@@ -86,7 +90,7 @@ void main() {
     }
     expect(submitted, ['two pens', 'three pens']);
     expect(speech.stops, 2);
-    expect(taps, 1);
+
 
     final gesture = await tester.startGesture(tester.getCenter(button));
     await tester.pump(const Duration(milliseconds: 510));
@@ -96,6 +100,42 @@ void main() {
     await tester.pump();
     expect(speech.cancels, 1);
     expect(submitted, hasLength(2));
+  });
+
+  testWidgets('accessibility actions start, finish and cancel without an ordinary tap',
+      (tester) async {
+    final speech = _Speech()..ready.complete();
+    final results = <String>[];
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: PushToTalk(
+        label: 'Speak',
+        control: 'test',
+        createCapture: speech.capture,
+        onFinished: results.add,
+        child: const SizedBox(width: 56, height: 56),
+      )),
+    )));
+    VoidCallback action(String label) {
+      final semantics = tester.widget<Semantics>(find.byWidgetPredicate(
+        (widget) => widget is Semantics && widget.properties.label == 'Speak',
+      ));
+      return semantics.properties.customSemanticsActions!.entries
+          .singleWhere((entry) => entry.key.label == label).value;
+    }
+    action('Start recording without holding')();
+    await tester.pump();
+    speech.attempt.result('two pens', isFinal: true);
+    action('Finish recording and review')();
+    await tester.pump();
+    expect(results, ['two pens']);
+    action('Start recording without holding')();
+    await tester.pump();
+    action('Cancel recording')();
+    await tester.pump();
+    expect(speech.cancels, 1);
+    expect(results, ['two pens']);
   });
 
   testWidgets('a second voice command uses the pushed billing route',
@@ -152,7 +192,7 @@ void main() {
     expect(speech.stops, 0);
   });
 
-  test('tap auto-finishes exactly once on terminal callback and ignores late words', () async {
+  test('platform endpoint preserves one final for explicit finish and ignores late words', () async {
     final speech = _Speech()..ready.complete();
     var ended = 0;
     final words = <String>[];
@@ -167,6 +207,17 @@ void main() {
     expect(ended, 1);
     expect(words, ['two', 'two pens']);
     expect(speech.stops, 0);
+  });
+
+  test('recognizer errors finish without submitting partial or late words', () async {
+    final speech = _Speech()..ready.complete();
+    final capture = speech.capture((_) {});
+    await capture.start();
+    capture.result('three', isFinal: false);
+    capture.failed('error_language_unavailable');
+    capture.result('stale command', isFinal: true);
+    expect(await capture.finish(), isEmpty);
+    expect(capture.nativeError, 'error_language_unavailable');
   });
 
   test('partial-only recognition and silence cannot submit cart commands', () async {

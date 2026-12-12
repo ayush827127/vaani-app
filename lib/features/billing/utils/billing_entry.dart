@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/services/voice_trace.dart';
 import '../../../l10n/l10n_extensions.dart';
 import '../../subscription/providers/subscription_provider.dart';
 import '../providers/billing_providers.dart';
@@ -32,13 +33,18 @@ void openNewBill(BuildContext context, WidgetRef ref) {
   context.push('/billing');
 }
 
-/// Tap requests capture in the sheet. A hold supplies its finalized transcript.
-void openVoiceBilling(BuildContext context, WidgetRef ref, {String? transcript}) {
+/// Opens review for a finalized hold on the current or newly opened bill.
+void openVoiceBilling(BuildContext context, WidgetRef ref, {
+  required String transcript,
+  VoiceTrace? trace,
+}) {
+  if (transcript.trim().isEmpty) return;
   if (!isBillingEnabled(ref)) {
     showBillingUpgradeMessage(context);
     return;
   }
-  final request = VoiceBillingEntry(transcript);
+  final request = VoiceBillingEntry(transcript, trace: trace);
+  trace?.event('review_route_requested');
   final router = GoRouter.of(context);
   if (router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation == '/billing') {
     ref.read(voiceTriggerProvider.notifier).state = request;

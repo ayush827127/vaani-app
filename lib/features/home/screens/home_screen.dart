@@ -331,18 +331,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: PushToTalk(child: OutlinedButton.icon(
-            onPressed: () => openVoiceBilling(context, ref),
-            icon: Icon(ref.watch(pttRecordingProvider) ? Icons.graphic_eq_rounded : Icons.mic_rounded),
-            label: Text(l10n.speakBillAction, maxLines: 2, textAlign: TextAlign.center),
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 52),
-              foregroundColor: context.colors.brand,
-              side: BorderSide(color: context.colors.brand, width: 1.5),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          child: PushToTalk(
+            label: l10n.speakBillAction,
+            control: 'home',
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 52),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              decoration: BoxDecoration(
+                border: Border.all(color: context.colors.brand, width: 1.5),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(ref.watch(pttRecordingProvider) ? Icons.graphic_eq_rounded : Icons.mic_rounded,
+                      color: context.colors.brand),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(l10n.speakBillAction, textAlign: TextAlign.center,
+                      style: TextStyle(color: context.colors.brand, fontSize: 15, fontWeight: FontWeight.w700))),
+                ],
+              ),
             ),
-          )),
+          ),
         ),
       ],
     );
