@@ -2287,6 +2287,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get voiceSpeechLanguageUnavailable =>
+      'Android speech recognition is unavailable for this language. Check its speech language model in Android settings, then hold Speak again.';
+
+  @override
   String get voiceHoldHint => 'Press and hold to speak';
 
   @override

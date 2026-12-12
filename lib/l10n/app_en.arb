@@ -802,6 +802,7 @@
   "@removeItemLabel": { "placeholders": { "name": { "type": "String" } } },
   "priceFieldLabel": "Price for {name}",
   "@priceFieldLabel": { "placeholders": { "name": { "type": "String" } } },
+  "voiceSpeechLanguageUnavailable": "Android speech recognition is unavailable for this language. Check its speech language model in Android settings, then hold Speak again.",
   "voiceHoldHint": "Press and hold to speak",
   "voiceAccessibleStart": "Start recording without holding",
   "voiceAccessibleFinish": "Finish recording and review",

@@ -741,6 +741,7 @@
   "stockOnlyLimit": "{name} के केवल {count} स्टॉक में हैं",
   "removeItemLabel": "बिल से {name} हटाएँ",
   "priceFieldLabel": "{name} की कीमत",
+  "voiceSpeechLanguageUnavailable": "इस भाषा के लिए Android की आवाज़ पहचान उपलब्ध नहीं है। Android की सेटिंग में इस भाषा का स्पीच मॉडल देखें, फिर बोलें बटन दबाकर रखें।",
   "voiceHoldHint": "बोलने के लिए दबाकर रखें",
   "voiceAccessibleStart": "दबाकर रखे बिना रिकॉर्डिंग शुरू करें",
   "voiceAccessibleFinish": "रिकॉर्डिंग खत्म करें और समीक्षा करें",

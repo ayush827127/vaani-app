@@ -2284,6 +2284,10 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String get voiceSpeechLanguageUnavailable =>
+      'इस भाषा के लिए Android की आवाज़ पहचान उपलब्ध नहीं है। Android की सेटिंग में इस भाषा का स्पीच मॉडल देखें, फिर बोलें बटन दबाकर रखें।';
+
+  @override
   String get voiceHoldHint => 'बोलने के लिए दबाकर रखें';
 
   @override

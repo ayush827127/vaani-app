@@ -4244,6 +4244,12 @@ abstract class AppLocalizations {
   /// **'Price for {name}'**
   String priceFieldLabel(String name);
 
+  /// No description provided for @voiceSpeechLanguageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Android speech recognition is unavailable for this language. Check its speech language model in Android settings, then hold Speak again.'**
+  String get voiceSpeechLanguageUnavailable;
+
   /// No description provided for @voiceHoldHint.
   ///
   /// In en, this message translates to:

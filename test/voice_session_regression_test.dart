@@ -220,6 +220,33 @@ void main() {
     expect(capture.nativeError, 'error_language_unavailable');
   });
 
+  testWidgets('language unavailable is explained on release without opening review',
+      (tester) async {
+    final speech = _Speech()..ready.complete();
+    final results = <String>[];
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: PushToTalk(
+        label: 'Speak',
+        control: 'new_bill',
+        createCapture: speech.capture,
+        onFinished: results.add,
+        child: const SizedBox(width: 56, height: 56, child: Text('Speak')),
+      )),
+    )));
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Speak')));
+    await tester.pump(const Duration(milliseconds: 510));
+    speech.attempt.failed('error_language_unavailable');
+    await gesture.up();
+    await tester.pump();
+    expect(
+      find.textContaining('Android speech recognition is unavailable for this language'),
+      findsOneWidget,
+    );
+    expect(results, isEmpty);
+  });
+
   test('partial-only recognition and silence cannot submit cart commands', () async {
     for (final hasPartial in [false, true]) {
       final speech = _Speech()..ready.complete();

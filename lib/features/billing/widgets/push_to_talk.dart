@@ -126,6 +126,8 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
       final error = capture.nativeError;
       if (error == 'error_network' || error == 'error_network_timeout') {
         _showMessage(context.l10n.voiceOfflineTitle);
+      } else if (error == 'error_language_unavailable' || error == 'error_language_not_supported') {
+        _showMessage(context.l10n.voiceSpeechLanguageUnavailable);
       } else if (error == null || error == 'error_no_match' || error == 'error_speech_timeout') {
         _showMessage(voiceFailureMessage(context.l10n, VoiceFailure.noSpeech));
       } else {
