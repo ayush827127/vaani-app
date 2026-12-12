@@ -1,17 +1,13 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:speech_to_text/speech_to_text.dart';
-import '../../core/services/voice_recognition_service.dart';
 import '../../core/theme/app_colors.dart';
-import '../../features/billing/providers/billing_providers.dart';
 import '../../features/printer/providers/printer_provider.dart';
 import '../../l10n/l10n_extensions.dart';
 import '../../features/billing/utils/billing_entry.dart';
+import '../../features/billing/widgets/push_to_talk.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -175,11 +171,6 @@ class _VoiceFAB extends ConsumerStatefulWidget {
 
 class _VoiceFABState extends ConsumerState<_VoiceFAB>
     with TickerProviderStateMixin {
-  final _voice = VoiceRecognitionService.instance;
-  bool _isPressed = false;
-  String _partial = '';
-  bool _gotFinalResult = false;
-
   // Ripple: continuous ring expansion while recording (2 s per cycle)
   late final AnimationController _ripple;
   // Scale: button grows on press (180 ms), shrinks on release
@@ -227,178 +218,22 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
     _ripple.dispose();
     _scale.dispose();
     _fade.dispose();
-    _voice.speech.stop();
     super.dispose();
   }
 
   // ─── gesture handlers ───────────────────────────────────────────
 
-  bool _isBillingEnabled() => isBillingEnabled(ref);
-
-  void _showUpgradeMessage() => showBillingUpgradeMessage(context);
-
-  /// A normal tap starts voice billing (approved; no hidden long-press
-  /// needed). Long-press push-to-talk below still works as before.
-  void _onTap() => openVoiceBilling(context, ref);
-
-  void _onLongPressStart(LongPressStartDetails _) async {
-    if (!_isBillingEnabled()) {
-      _showUpgradeMessage();
-      return;
-    }
-    _isPressed = true;
-    final loc = GoRouterState.of(context).uri.path;
-    if (!loc.startsWith('/billing') ||
-        loc.contains('voice') ||
-        loc.contains('invoice')) {
-      context.go('/billing');
-      await Future.delayed(const Duration(milliseconds: 450));
-    }
-    if (!_isPressed || !mounted) return;
-    await _beginListening();
-  }
-
-  void _onLongPressEnd(LongPressEndDetails _) => _finishAndProcess();
-
-  void _onLongPressCancel() {
-    if (!_isPressed) return;
-    _isPressed = false;
-    _voice.speech.stop();
-    _scale.reverse();
-    _fade.reverse().whenComplete(() {
-      if (mounted) _ripple.stop();
-    });
-    if (mounted) {
-      ref.read(pttRecordingProvider.notifier).state = false;
-      ref.read(pttPartialTranscriptProvider.notifier).state = '';
-    }
-  }
-
-  // ─── speech ─────────────────────────────────────────────────────
-
-  Future<void> _beginListening() async {
-    if (!_isPressed || !mounted) return;
-    // ensureReady() only actually checks permission/initializes the first
-    // time it's ever called anywhere in the app — every voice entry point
-    // shares one VoiceRecognitionService instance, so pressing this button
-    // again (or opening the voice sheet / Voice Billing screen) never
-    // re-asks for microphone permission once it's been granted once.
-    final ready = await _voice.ensureReady(
-      context,
-      onError: (e) {
-        debugPrint('[PTT] STT error: ${e.errorMsg}');
-        if (_isPressed) _finishAndProcess();
-      },
-      onStatus: (status) {
-        debugPrint('[PTT] STT status: $status (pressed=$_isPressed)');
-        // Android's native recognizer (and the pauseFor timer below) can end
-        // a listening session on its own well before the user releases the
-        // button — e.g. on a brief pause while recalling a number. Rather
-        // than treat that as "the user is done" (which would silently drop
-        // everything spoken after that point), re-arm listening immediately
-        // as long as the button is still held, so the mic effectively never
-        // stops until release. _partial/_gotFinalResult are deliberately not
-        // reset here — a fresh listen() session starts empty, so anything
-        // already captured stays intact and new words are appended.
-        if ((status == 'done' || status == 'notListening') && _isPressed) {
-          _startListenSession();
-        }
-      },
-    );
-    if (!ready || !mounted || !_isPressed) return;
-
-    _partial = '';
-    _gotFinalResult = false;
-    ref.read(pttRecordingProvider.notifier).state = true;
-    ref.read(pttPartialTranscriptProvider.notifier).state = '';
-    _scale.forward();
-    _ripple
-      ..reset()
-      ..repeat();
-    _fade.forward();
-
-    // Short haptic + system click signals recording has started
-    HapticFeedback.mediumImpact();
-    SystemSound.play(SystemSoundType.click).ignore();
-    debugPrint('[PTT] Speech listening started (hi_IN, pauseFor=15s)');
-
-    await _startListenSession();
-  }
-
-  /// Starts (or restarts, after an early native/pauseFor stop — see
-  /// onStatus above) one speech_to_text listening session. A restart drops
-  /// whatever the engine was mid-recognizing, so recognized words are
-  /// appended onto the running `_partial` transcript across sessions rather
-  /// than each session overwriting it, which otherwise would have erased
-  /// everything said before the restart.
-  Future<void> _startListenSession() async {
-    if (!_isPressed || !mounted) return;
-    final before = _partial;
-    await _voice.speech.listen(
-      onResult: (r) {
-        if (r.recognizedWords.isNotEmpty) {
-          _partial = before.isEmpty
-              ? r.recognizedWords
-              : '$before ${r.recognizedWords}';
-          if (mounted) {
-            ref.read(pttPartialTranscriptProvider.notifier).state = _partial;
-          }
-        }
-        if (r.finalResult) {
-          _gotFinalResult = true;
-          debugPrint('[PTT] FINAL result: "$_partial"');
-        } else {
-          debugPrint('[PTT] Partial: "$_partial"');
-        }
-      },
-      listenOptions: SpeechListenOptions(
-        partialResults: true,
-        localeId: 'hi_IN',
-        listenFor: const Duration(minutes: 2),
-        pauseFor: const Duration(seconds: 15),
-      ),
-    );
-  }
-
-  Future<void> _finishAndProcess() async {
-    if (!_isPressed) return;
-    _isPressed = false;
-
-    // Start release animation immediately for a responsive feel
-    _scale.reverse();
-    _fade.reverse().whenComplete(() {
-      if (mounted) _ripple.stop();
-    });
-
-    debugPrint('[PTT] Stopping speech... (gotFinal=$_gotFinalResult, partial="$_partial")');
-    await _voice.speech.stop();
-
-    // Poll up to 800 ms for the STT engine to deliver its finalResult callback.
-    // A fixed delay isn't reliable — on slow devices the callback can lag by 500 ms+.
-    for (var waited = 0; !_gotFinalResult && waited < 800; waited += 50) {
-      await Future.delayed(const Duration(milliseconds: 50));
-    }
-    debugPrint('[PTT] Wait done — gotFinal=$_gotFinalResult, partial="$_partial"');
-
-    if (!mounted) return;
-    ref.read(pttRecordingProvider.notifier).state = false;
-
-    final transcript = _partial.trim();
-    _partial = '';
-    _gotFinalResult = false;
-    ref.read(pttPartialTranscriptProvider.notifier).state = '';
-
-    debugPrint('[PTT] Final transcript: "$transcript"');
-
-    if (transcript.isNotEmpty) {
-      ref.read(pttTranscriptProvider.notifier).state = transcript;
-      debugPrint('[PTT] Transcript sent to BillingScreen');
+  void _recordingChanged(bool recording) {
+    if (recording) {
+      _scale.forward();
+      _ripple..reset()..repeat();
+      _fade.forward();
     } else {
-      debugPrint('[PTT] Empty transcript — nothing to process');
+      _scale.reverse();
+      _ripple.stop();
+      _fade.reverse();
     }
   }
-
-  // ─── build ──────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -410,12 +245,12 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
         button: true,
         label: widget.label,
         excludeSemantics: true,
+        onTap: () => openVoiceBilling(context, ref),
+        child: PushToTalk(
+        onRecordingChanged: _recordingChanged,
         child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _onTap,
-        onLongPressStart: _onLongPressStart,
-        onLongPressEnd: _onLongPressEnd,
-        onLongPressCancel: _onLongPressCancel,
+        onTap: () => openVoiceBilling(context, ref),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -494,6 +329,7 @@ class _VoiceFABState extends ConsumerState<_VoiceFAB>
         ),
       ),
         ),
+      ),
     );
   }
 }

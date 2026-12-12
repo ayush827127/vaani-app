@@ -20,6 +20,8 @@ import '../../subscription/providers/subscription_provider.dart';
 import '../../billing/screens/bill_status_chip.dart';
 import '../../../l10n/l10n_extensions.dart';
 import '../../billing/utils/billing_entry.dart';
+import '../../billing/providers/billing_providers.dart';
+import '../../billing/widgets/push_to_talk.dart';
 import '../../../shared/models/invoice.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -329,9 +331,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: OutlinedButton.icon(
+          child: PushToTalk(child: OutlinedButton.icon(
             onPressed: () => openVoiceBilling(context, ref),
-            icon: const Icon(Icons.mic_rounded),
+            icon: Icon(ref.watch(pttRecordingProvider) ? Icons.graphic_eq_rounded : Icons.mic_rounded),
             label: Text(l10n.speakBillAction, maxLines: 2, textAlign: TextAlign.center),
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(0, 52),
@@ -340,7 +342,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
               textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
-          ),
+          )),
         ),
       ],
     );

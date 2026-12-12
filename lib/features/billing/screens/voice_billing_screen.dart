@@ -5,7 +5,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+import '../../../core/services/voice_capture.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/constants.dart';
 import '../../../core/services/voice_recognition_service.dart';
@@ -28,7 +28,9 @@ class VoiceBillingScreen extends ConsumerStatefulWidget {
 class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
     with SingleTickerProviderStateMixin {
   final _voice = VoiceRecognitionService.instance;
+  VoiceCapture? _capture;
   bool _isListening = false;
+  bool _finishing = false;
   bool _speechAvailable = false;
   String _recognizedText = '';
   int _shopId = 1;
@@ -52,6 +54,7 @@ class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
 
   Future<void> _initSpeech() async {
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() => _shopId = prefs.getInt(AppConstants.keyShopId) ?? 1);
 
     // Initialize the voice parser once (proxied through our backend).
@@ -72,34 +75,60 @@ class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
     // VoiceRecognitionService's doc comment.
     final available = await _voice.ensureReady(
       context,
-      onError: (e) {
-        if (mounted) setState(() => _isListening = false);
-      },
-      onStatus: (status) {
-        if (status == 'done' || status == 'notListening') {
-          if (mounted) setState(() => _isListening = false);
-          if (_recognizedText.isNotEmpty) _parseVoiceInput(_recognizedText);
-        }
-      },
+      onError: (_) {},
+      onStatus: (_) {},
     );
     if (mounted) setState(() => _speechAvailable = available);
   }
 
-  void _toggleListening() async {
-    if (_isListening) {
-      await _voice.speech.stop();
-      setState(() => _isListening = false);
-    } else {
-      setState(() {
-        _isListening = true;
-        _recognizedText = '';
-        _parsedActions = [];
-      });
-      await _voice.speech.listen(
-        onResult: (r) => setState(() => _recognizedText = r.recognizedWords),
-        listenOptions: SpeechListenOptions(partialResults: true, localeId: 'hi_IN'),
-      );
+  Future<void> _toggleListening() async {
+    if (_finishing) return;
+    if (_capture != null) {
+      await _finishListening();
+      return;
     }
+    final capture = _voice.capture(
+      context,
+      onWords: (words) {
+        if (mounted) setState(() => _recognizedText = words);
+      },
+      onEnded: _finishListening,
+      localeId: Localizations.localeOf(context).languageCode == 'hi' ? 'hi_IN' : 'en_IN',
+      pauseFor: const Duration(seconds: 2),
+    );
+    if (capture == null) return;
+    _capture = capture;
+    setState(() {
+      _isListening = true;
+      _recognizedText = '';
+      _parsedActions = [];
+    });
+    var ready = false;
+    try {
+      ready = await capture.start();
+    } catch (_) {
+      // Keep the legacy screen usable if the native mic cannot start.
+    }
+    if (!ready && mounted && _capture == capture && !_finishing) {
+      _capture = null;
+      await capture.cancel();
+      if (mounted) setState(() => _isListening = false);
+    }
+  }
+
+  Future<void> _finishListening() async {
+    final capture = _capture;
+    if (capture == null || _finishing) return;
+    setState(() {
+      _isListening = false;
+      _finishing = true;
+    });
+    final transcript = await capture.finish();
+    if (!mounted) return;
+    _capture = null;
+    setState(() => _recognizedText = transcript);
+    if (transcript.isNotEmpty) await _parseVoiceInput(transcript);
+    if (mounted) setState(() => _finishing = false);
   }
 
   Future<void> _parseVoiceInput(String input) async {
@@ -184,7 +213,7 @@ class _VoiceBillingScreenState extends ConsumerState<VoiceBillingScreen>
 
   @override
   void dispose() {
-    _voice.speech.stop();
+    _capture?.cancel();
     _pulseCtrl.dispose();
     super.dispose();
   }

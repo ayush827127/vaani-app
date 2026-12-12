@@ -1,0 +1,195 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:vaani/core/services/voice_capture.dart';
+import 'package:vaani/features/billing/screens/billing_screen.dart';
+import 'package:vaani/features/billing/services/action_executor.dart';
+import 'package:vaani/features/billing/services/voice_action_parser.dart';
+import 'package:vaani/features/billing/widgets/push_to_talk.dart';
+import 'package:vaani/features/billing/widgets/voice_sheet_view.dart';
+import 'package:vaani/l10n/generated/app_localizations.dart';
+import 'package:vaani/shared/models/cart_item.dart';
+import 'package:vaani/shared/models/item.dart';
+
+class _Speech {
+  final ready = Completer<void>();
+  late VoiceCapture attempt;
+  int starts = 0;
+  int stops = 0;
+  int cancels = 0;
+
+  VoiceCapture capture(ValueChanged<String> onWords, {VoidCallback? onEnded}) {
+    return attempt = VoiceCapture(
+      start: (capture) async {
+        await ready.future;
+        if (!capture.canStartListening) return false;
+        starts++;
+        return true;
+      },
+      stop: () async => stops++,
+      cancel: () async => cancels++,
+      onWords: onWords,
+      onEnded: onEnded ?? () {},
+      onClosed: () {},
+      finalWait: const Duration(milliseconds: 80),
+    );
+  }
+}
+
+void main() {
+  testWidgets('tap stays separate, each hold waits for release and a final transcript',
+      (tester) async {
+    final speech = _Speech()..ready.complete();
+    final submitted = <String>[];
+    var taps = 0;
+    await tester.pumpWidget(ProviderScope(
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: PushToTalk(
+            createCapture: speech.capture,
+            onFinished: submitted.add,
+            child: TextButton(onPressed: () => taps++, child: const Text('Speak')),
+          ),
+        ),
+      ),
+    ));
+    final button = find.text('Speak');
+    await tester.tap(button);
+    expect(taps, 1);
+    expect(speech.starts, 0);
+
+    for (final text in ['two pens', 'three pens']) {
+      final gesture = await tester.startGesture(tester.getCenter(button));
+      await tester.pump(const Duration(milliseconds: 510));
+      expect(speech.starts, submitted.length + 1);
+      speech.attempt.result('old partial', isFinal: false);
+      await gesture.up();
+      await tester.pump();
+      expect(submitted, isNot(contains('old partial')));
+      speech.attempt.result(text, isFinal: true);
+      speech.attempt.ended();
+      speech.attempt.ended();
+      await tester.pump();
+      expect(submitted.last, text);
+    }
+    expect(submitted, ['two pens', 'three pens']);
+    expect(speech.stops, 2);
+    expect(taps, 1);
+
+    final gesture = await tester.startGesture(tester.getCenter(button));
+    await tester.pump(const Duration(milliseconds: 510));
+    await gesture.cancel();
+    await tester.pump();
+    speech.attempt.result('cancelled', isFinal: true);
+    await tester.pump();
+    expect(speech.cancels, 1);
+    expect(submitted, hasLength(2));
+  });
+
+  test('rapid release during initialization never starts the native mic', () async {
+    final speech = _Speech();
+    final capture = speech.capture((_) {});
+    final start = capture.start();
+    final result = capture.finish();
+    speech.ready.complete();
+    expect(await start, isFalse);
+    expect(await result, isEmpty);
+    expect(speech.starts, 0);
+    expect(speech.stops, 0);
+  });
+
+  test('tap auto-finishes exactly once on terminal callback and ignores late words', () async {
+    final speech = _Speech()..ready.complete();
+    var ended = 0;
+    final words = <String>[];
+    final capture = speech.capture(words.add, onEnded: () => ended++);
+    await capture.start();
+    capture.result('two', isFinal: false);
+    capture.result('two pens', isFinal: true);
+    capture.ended();
+    capture.ended();
+    expect(await capture.finish(), 'two pens');
+    capture.result('late', isFinal: true);
+    expect(ended, 1);
+    expect(words, ['two', 'two pens']);
+    expect(speech.stops, 0);
+  });
+
+  test('partial-only recognition and silence cannot submit cart commands', () async {
+    for (final hasPartial in [false, true]) {
+      final speech = _Speech()..ready.complete();
+      final attempt = speech.capture((_) {});
+      await attempt.start();
+      if (hasPartial) attempt.result('five pens', isFinal: false);
+      expect(await attempt.finish(), isEmpty);
+    }
+  });
+
+  testWidgets('voice review mutates the live cart only after Apply', (tester) async {
+    final now = DateTime(2026);
+    final pen = Item(
+      id: 1, shopId: 1, name: 'Pen', sellingPrice: 12, costPrice: 0,
+      gstRate: 0, stockQuantity: 20, inventoryEnabled: true,
+      createdAt: now, updatedAt: now,
+    );
+    const actions = [SetQuantityAction(itemId: 1, itemName: 'Pen', quantity: 3)];
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: Consumer(builder: (context, ref, _) {
+          final projection = ActionExecutor.preview(actions, ref.watch(cartProvider), {1: pen});
+          final l10n = AppLocalizations.of(context);
+          return VoiceSheetView(
+            phase: VoicePhase.review,
+            lines: voiceLinesFor(l10n, actions),
+            applyCount: 1,
+            reviewItems: [l10n.voiceActSetQty('Pen', projection.single.quantity)],
+            reviewSubtotal: 'INR ${projection.single.lineTotal}',
+            onApply: () => ActionExecutor(ref: ref, itemsById: {1: pen}).execute(actions),
+          );
+        })),
+      ),
+    ));
+    expect(find.textContaining('INR 36'), findsOneWidget);
+    expect(container.read(cartProvider), isEmpty);
+    final apply = find.widgetWithText(FilledButton, 'Apply 1 change(s)');
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pump();
+    expect(container.read(cartProvider).single.quantity, 3);
+    expect(pen.stockQuantity, 20);
+  });
+
+  test('review uses the existing cart limits and money without mutating the draft', () {
+    final now = DateTime(2026);
+    Item item(int id, String name, double price, int stock) => Item(
+      id: id, shopId: 1, name: name, sellingPrice: price, costPrice: 0,
+      gstRate: 0, inventoryEnabled: true, stockQuantity: stock,
+      createdAt: now, updatedAt: now,
+    );
+    final pen = item(1, 'Pen', 12, 5);
+    final biscuit = item(2, 'Biscuit', 10, 12);
+    final original = [CartItem(item: pen, quantity: 2)];
+    final draft = ActionExecutor.preview([
+      const IncreaseQuantityAction(itemId: 1, itemName: 'Pen', delta: 9),
+      const SetQuantityAction(itemId: 2, itemName: 'Biscuit', quantity: 3),
+      const UpdatePriceAction(itemId: 1, itemName: 'Pen', price: 11),
+      const DecreaseQuantityAction(itemId: 1, itemName: 'Pen', delta: 1),
+    ], original, {1: pen, 2: biscuit});
+    expect(draft.map((line) => line.quantity), [4, 3]);
+    expect(draft.fold<double>(0, (sum, line) => sum + line.lineTotal), 74);
+    expect(original.single.quantity, 2);
+    expect(original.single.effectivePrice, 12);
+    expect(pen.stockQuantity, 5);
+    expect(ActionExecutor.preview([const ClearCartAction()], original, {1: pen}), isEmpty);
+    expect(original, hasLength(1));
+  });
+}

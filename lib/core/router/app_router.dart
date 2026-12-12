@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../features/billing/providers/billing_providers.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/auth/screens/splash_screen.dart';
@@ -181,8 +182,10 @@ GoRouter createRouter() => GoRouter(
             ),
             GoRoute(
               path: '/billing',
-              builder: (context, state) =>
-                  BillingScreen(initialCustomer: state.extra as Customer?),
+              builder: (context, state) => BillingScreen(
+                initialCustomer: state.extra is Customer ? state.extra as Customer : null,
+                initialVoice: state.extra is VoiceBillingEntry ? state.extra as VoiceBillingEntry : null,
+              ),
               routes: [
                 GoRoute(
                   path: 'voice',

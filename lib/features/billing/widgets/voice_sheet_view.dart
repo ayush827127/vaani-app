@@ -132,6 +132,8 @@ class VoiceSheetView extends StatefulWidget {
   final String transcript;
   final List<VoiceLine> lines;
   final int applyCount;
+  final String? reviewSubtotal;
+  final List<String> reviewItems;
   final bool pulse;
 
   /// Mic button: start when not listening, stop when listening.
@@ -150,6 +152,8 @@ class VoiceSheetView extends StatefulWidget {
     this.transcript = '',
     this.lines = const [],
     this.applyCount = 0,
+    this.reviewSubtotal,
+    this.reviewItems = const [],
     this.pulse = false,
     this.onMic,
     this.onApply,
@@ -409,6 +413,11 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
               onPressed: widget.onSpeakAgain,
               child: Text(l10n.speakAgain),
             ),
+            if (widget.reviewSubtotal != null) ...[
+              const Divider(),
+              for (final line in widget.reviewItems) Text(line),
+              Text('${l10n.subtotal} · ${widget.reviewSubtotal}'),
+            ],
           ],
           // ── Problem actions ───────────────────────────────────────────────
           if (_isProblem) ...[

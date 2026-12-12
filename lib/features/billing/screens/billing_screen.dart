@@ -7,7 +7,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+import '../../../core/services/voice_capture.dart';
 import '../services/voice_action_parser.dart';
 import '../services/action_executor.dart';
 import '../../../core/theme/app_colors.dart';
@@ -44,7 +44,9 @@ bool _atStockLimit(Item item, int currentQty) =>
 // ── Cart provider ─────────────────────────────────────────────────────────────
 
 class CartNotifier extends StateNotifier<List<CartItem>> {
-  CartNotifier() : super([]);
+  CartNotifier([super.initial = const []]);
+
+  List<CartItem> get lines => state;
 
   void addItem(Item item, {int qty = 1}) {
     final idx = state.indexWhere((c) => c.item.id == item.id);
@@ -137,7 +139,8 @@ class BillingScreen extends ConsumerStatefulWidget {
   // action) — pre-selects them so the shopkeeper doesn't have to search for
   // the same customer again right after opening their profile.
   final Customer? initialCustomer;
-  const BillingScreen({super.key, this.initialCustomer});
+  final VoiceBillingEntry? initialVoice;
+  const BillingScreen({super.key, this.initialCustomer, this.initialVoice});
 
   @override
   ConsumerState<BillingScreen> createState() => _BillingScreenState();
@@ -167,7 +170,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
   VoiceActionParser? _voiceParser;
   VoiceFailure _voiceSetupFailure = VoiceFailure.service;
   List<Customer> _customers = [];
-  bool _isPttProcessing = false;
+  late final Future<void> _initialization;
+  bool _voiceSheetOpen = false;
 
   String _discountType = 'none';
   double _discountValue = 0;
@@ -197,7 +201,13 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     }
     _selectedCustomer = widget.initialCustomer ?? _selectedCustomer;
     _initTts();
-    _init();
+    _initialization = _init();
+    final initialVoice = widget.initialVoice;
+    if (initialVoice != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showVoiceSheet(initialVoice);
+      });
+    }
   }
 
   @override
@@ -235,6 +245,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     }
 
     final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _shopId = prefs.getInt(AppConstants.keyShopId) ?? 1;
       _isGridView = prefs.getBool('billing_grid_view') ?? true;
@@ -418,9 +429,21 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     );
   }
 
-  void _showVoiceSheet() {
+  Future<void> _showVoiceSheet(VoiceBillingEntry entry) async {
+    if (_voiceSheetOpen) return;
+    _voiceSheetOpen = true;
+    try {
+      await _initialization;
+      if (!mounted || !ref.read(subscriptionProvider.notifier).isModuleEnabled('billing')) return;
+      await _openVoiceSheet(entry);
+    } finally {
+      _voiceSheetOpen = false;
+    }
+  }
+
+  Future<void> _openVoiceSheet(VoiceBillingEntry entry) {
     FocusScope.of(context).unfocus();
-    showModalBottomSheet(
+    return showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -431,6 +454,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
         customers: _customers,
         parser: _voiceParser,
         setupFailure: _voiceSetupFailure,
+        initialTranscript: entry.transcript,
+        onApplied: entry.transcript == null ? null : _speakAppliedVoice,
         discountType: _discountType,
         discountValue: _discountValue,
         taxType: _taxOverrideType,
@@ -449,160 +474,17 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     );
   }
 
-  Future<void> _handleVoiceCommand(String transcript) async {
-    debugPrint('[PTT] _handleVoiceCommand: transcript="$transcript" parser=${_voiceParser != null} items=${_allItems.length}');
-
-    if (_voiceParser == null || _allItems.isEmpty) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(_voiceParser == null
-              ? voiceFailureMessage(context.l10n, _voiceSetupFailure)
-              : context.l10n.voiceNotUnderstoodBody),
-          backgroundColor: context.colors.danger,
-        ));
-      }
-      return;
+  void _speakAppliedVoice(List<VoiceAction> actions, List<String> errors) {
+    final buffer = StringBuffer(_composeSpokenConfirmation(actions));
+    if (errors.isNotEmpty) buffer.write(' ${errors.join('. ')}.');
+    if (buffer.isEmpty) return;
+    final cart = ref.read(cartProvider);
+    if (cart.isNotEmpty) {
+      final total = Money.fromPaise(_totals(cart).grandTotal);
+      buffer.write(' Total is ${_speakableCurrency(total)}.');
     }
-
-    setState(() => _isPttProcessing = true);
-
-    final ctx = BillingContext(
-      items: _allItems,
-      customers: _customers,
-      cartItems: ref.read(cartProvider),
-      paymentMode: _paymentMode,
-      discountType: _discountType,
-      discountValue: _discountValue,
-      taxType: _taxOverrideType,
-      taxValue: _taxOverrideValue,
-      customerName: _selectedCustomer?.name,
-    );
-
-    VoiceParseResult result;
-    try {
-      result = await _voiceParser!.parse(transcript, ctx);
-    } catch (e, st) {
-      debugPrint('[PTT] parse() threw: $e\n$st');
-      result = VoiceParseResult(
-        actions: [],
-        failureReason: '[unexpected] ${e.runtimeType}: $e',
-      );
-    }
-
-    if (!mounted) return;
-    setState(() => _isPttProcessing = false);
-    debugPrint('[PTT] parse() → ${result.actions.length} actions, failure="${result.failureReason}"');
-
-    if (!result.succeeded) {
-      final reason = result.failureReason ?? '[no-actions] No actions.';
-      debugPrint('[PTT] FAIL: $reason');
-      ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(voiceFailureMessage(context.l10n, classifyVoiceFailure(reason))),
-        backgroundColor: context.colors.danger,
-        duration: const Duration(seconds: 8),
-        action: SnackBarAction(
-          label: 'OK',
-          textColor: Colors.white,
-          onPressed: () =>
-              ScaffoldMessenger.of(context).hideCurrentSnackBar(),
-        ),
-      ));
-      return;
-    }
-
-    final itemsById = {for (final p in _allItems) if (p.id != null) p.id!: p};
-    final executor = ActionExecutor(ref: ref, itemsById: itemsById);
-    final execResult = executor.execute(result.actions);
-
-    // Apply non-cart state changes
-    if (execResult.discountChanged) {
-      setState(() {
-        _discountType = execResult.newDiscountType!;
-        _discountValue = execResult.newDiscountValue!;
-      });
-    }
-    if (execResult.taxChanged) {
-      setState(() {
-        _taxOverrideType = execResult.newTaxType!;
-        _taxOverrideValue = execResult.newTaxValue!;
-      });
-    }
-    if (execResult.paymentModeChanged) {
-      setState(() => _paymentMode = execResult.newPaymentMode!);
-    }
-    if (execResult.customerChanged && execResult.newCustomerId != null) {
-      final customer =
-          _customers.where((c) => c.id == execResult.newCustomerId).firstOrNull;
-      if (customer != null) setState(() => _selectedCustomer = customer);
-    }
-
-    if (!mounted) return;
-
-    // Show success summary
-    final allMsgs = [
-      ...execResult.messages,
-      ...execResult.warnings.map((w) => '⚠ $w'),
-    ];
-    if (allMsgs.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(allMsgs.join(' · ')),
-        backgroundColor: context.colors.success,
-        duration: const Duration(seconds: 3),
-      ));
-    }
-
-    // Show errors (items not found, etc.)
-    if (execResult.errors.isNotEmpty) {
-      await Future.delayed(const Duration(milliseconds: 200));
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(execResult.errors.join(', ')),
-        backgroundColor: context.colors.danger,
-        duration: const Duration(seconds: 3),
-      ));
-    }
-
-    // TTS confirmation — built as a natural sentence from the actions that
-    // were actually applied (result.actions), not from execResult.messages:
-    // those are short display-oriented fragments ("Pepsi × 2", "price →
-    // ₹20.00") meant for the snackbar, and the ×/→/₹ glyphs they contain
-    // either aren't spoken at all or are read out in a way that doesn't
-    // make sense. Errors are spoken too (previously silent) so a failed
-    // command — e.g. one the AI couldn't parse — doesn't read as "nothing
-    // happened" with no explanation.
-    final spoken = _composeSpokenConfirmation(result.actions);
-    if (spoken.isNotEmpty || execResult.errors.isNotEmpty) {
-      await Future.delayed(const Duration(milliseconds: 300));
-      if (mounted) {
-        final buffer = StringBuffer(spoken);
-        if (execResult.errors.isNotEmpty) {
-          if (buffer.isNotEmpty) buffer.write(' ');
-          buffer.write('${execResult.errors.join('. ')}.');
-        }
-        final cart = ref.read(cartProvider);
-        if (cart.isNotEmpty) {
-          final grandTotal = Money.fromPaise(_totals(cart).grandTotal);
-          buffer.write(' Total is ${_speakableCurrency(grandTotal)}.');
-        }
-        _tts.speak(buffer.toString());
-      }
-    }
-
-    // Customer not found dialog — show after a brief delay so snackbar clears
-    if (execResult.shouldShowCustomerDialog &&
-        execResult.customerNotFoundAction != null &&
-        mounted) {
-      await Future.delayed(const Duration(milliseconds: 500));
-      if (mounted) {
-        _showAddCustomerDialog(
-          execResult.customerNotFoundAction!.name,
-          execResult.customerNotFoundAction!.phone,
-        );
-      }
-    }
+    _tts.speak(buffer.toString());
   }
-
 
   /// Builds the sentence spoken back to the shopkeeper after a voice
   /// command, phrased as plain words instead of the ×/→/₹ glyph-laden
@@ -1052,13 +934,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(voiceTriggerProvider, (_, __) => _showVoiceSheet());
-    ref.listen<String?>(pttTranscriptProvider, (_, transcript) {
-      if (transcript != null && transcript.isNotEmpty) {
-        debugPrint('[PTT] Transcript received in BillingScreen: "$transcript"');
-        ref.read(pttTranscriptProvider.notifier).state = null;
-        _handleVoiceCommand(transcript);
-      }
+    ref.listen(voiceTriggerProvider, (_, entry) {
+      if (entry != null) _showVoiceSheet(entry);
     });
     // Resets cartVoiceOriginProvider the moment the cart empties — covers
     // every way that happens (voice "clear cart", the manual clear button,
@@ -1071,7 +948,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     final hasCart = ref.watch(cartProvider.select((cart) => cart.isNotEmpty));
     final pttRecording = ref.watch(pttRecordingProvider);
     final partialTranscript = ref.watch(pttPartialTranscriptProvider);
-    final showPttOverlay = pttRecording || _isPttProcessing;
+    final showPttOverlay = pttRecording;
 
     return PopScope(
       canPop: !hasCart,
@@ -1128,7 +1005,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
                   ? _PTTOverlay(
                       key: const ValueKey('ptt_overlay'),
                       transcript: partialTranscript,
-                      isProcessing: _isPttProcessing,
                     )
                   : const SizedBox.shrink(key: ValueKey('ptt_empty')),
             ),
@@ -2475,6 +2351,8 @@ class _VoiceSheet extends ConsumerStatefulWidget {
   final List<Customer> customers;
   final VoiceActionParser? parser;
   final VoiceFailure setupFailure;
+  final String? initialTranscript;
+  final void Function(List<VoiceAction>, List<String>)? onApplied;
   final String discountType;
   final double discountValue;
   final String taxType;
@@ -2492,6 +2370,8 @@ class _VoiceSheet extends ConsumerStatefulWidget {
     required this.customers,
     this.parser,
     required this.setupFailure,
+    this.initialTranscript,
+    this.onApplied,
     required this.discountType,
     required this.discountValue,
     required this.taxType,
@@ -2512,8 +2392,11 @@ class _VoiceSheet extends ConsumerStatefulWidget {
 class _VoiceSheetState extends ConsumerState<_VoiceSheet>
     with SingleTickerProviderStateMixin {
   final _voice = VoiceRecognitionService.instance;
+  VoiceCapture? _capture;
+  bool _startingSpeech = false;
   bool _isListening = false;
   bool _speechAvailable = false;
+  int _parseRequest = 0;
   String _recognized = '';
   List<VoiceAction> _parsedActions = [];
   bool _isParsingAI = false;
@@ -2533,84 +2416,86 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
       ..repeat(reverse: true);
     _pulseAnim = Tween<double>(begin: 0.92, end: 1.08)
         .animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut));
-    _initAndListen();
-  }
-
-  Future<void> _initAndListen() async {
-    // Permission + STT init happen at most once per app session — see
-    // VoiceRecognitionService's doc comment.
-    final available = await _voice.ensureReady(
-      context,
-      onError: (e) {
-        if (mounted) setState(() => _isListening = false);
-      },
-      onStatus: (status) {
-        if ((status == 'done' || status == 'notListening') &&
-            mounted &&
-            _isListening) {
-          setState(() => _isListening = false);
-          if (_recognized.isNotEmpty) {
-            _parseResults(_recognized);
-          } else {
-            setState(() => _failure = VoiceFailure.noSpeech);
-          }
-        }
-      },
-    );
-    var denied = false;
-    if (!available) {
-      try {
-        final st = await Permission.microphone.status;
-        denied = !st.isGranted;
-      } catch (_) {}
-    }
-    if (!mounted) return;
-    setState(() {
-      _speechAvailable = available;
-      _permissionDenied = denied;
-      _initDone = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final transcript = widget.initialTranscript;
+      if (transcript == null) {
+        _startListening();
+      } else {
+        setState(() {
+          _initDone = true;
+          _speechAvailable = true;
+          _recognized = transcript;
+        });
+        _parseResults(transcript);
+      }
     });
-    if (available) _startListening();
   }
 
   Future<void> _startListening() async {
-    if (!_speechAvailable) {
-      // Retry from a "permission denied" / "unavailable" state: re-check.
-      _voice.resetForRetry();
-      setState(() => _initDone = false);
-      await _initAndListen();
-      return;
-    }
+    if (_capture != null || _startingSpeech || _isParsingAI) return;
+    _voice.resetForRetry();
+    final capture = _voice.capture(
+      context,
+      onWords: (words) {
+        if (mounted) setState(() => _recognized = words);
+      },
+      onEnded: _stopAndParse,
+      localeId: Localizations.localeOf(context).languageCode == 'hi' ? 'hi_IN' : 'en_IN',
+      pauseFor: const Duration(seconds: 2),
+    );
+    if (capture == null) return;
+    _capture = capture;
     setState(() {
-      _isListening = true;
+      _startingSpeech = true;
       _recognized = '';
       _parsedActions = [];
-      _isParsingAI = false;
       _failure = null;
     });
-    await _voice.speech.listen(
-      onResult: (r) {
-        if (mounted && r.recognizedWords.isNotEmpty) {
-          setState(() => _recognized = r.recognizedWords);
-        }
-      },
-      listenOptions: SpeechListenOptions(
-        partialResults: true,
-        localeId: 'hi_IN',
-        listenFor: const Duration(seconds: 60),
-        pauseFor: const Duration(seconds: 2),
-      ),
-    );
+    var ready = false;
+    try {
+      ready = await capture.start();
+    } catch (_) {
+      // Treat platform start errors as unavailable.
+    }
+    if (!mounted || _capture != capture || _isParsingAI) return;
+    var denied = false;
+    if (!ready) {
+      _capture = null;
+      await capture.cancel();
+      denied = !(await Permission.microphone.status).isGranted;
+    }
+    if (!mounted) return;
+    setState(() {
+      _startingSpeech = false;
+      _isListening = ready;
+      _speechAvailable = ready;
+      _permissionDenied = denied;
+      _initDone = true;
+    });
   }
 
   Future<void> _stopAndParse() async {
-    setState(() => _isListening = false);
-    await _voice.speech.stop();
-    if (_recognized.isNotEmpty) {
-      await _parseResults(_recognized);
-    } else if (mounted) {
-      setState(() => _failure = VoiceFailure.noSpeech);
+    final capture = _capture;
+    if (capture == null || _isParsingAI) return;
+    setState(() {
+      _isListening = false;
+      _startingSpeech = false;
+      _isParsingAI = true;
+    });
+    final transcript = await capture.finish();
+    if (!mounted) return;
+    _capture = null;
+    if (transcript.isEmpty) {
+      setState(() {
+        _isParsingAI = false;
+        _recognized = '';
+        _failure = VoiceFailure.noSpeech;
+      });
+      return;
     }
+    setState(() => _recognized = transcript);
+    await _parseResults(transcript);
   }
 
   /// Retry keeps the transcript: nothing has to be spoken again, and the cart
@@ -2625,8 +2510,13 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
 
   Future<void> _parseResults(String input) async {
     if (!mounted) return;
+    final request = ++_parseRequest;
     if (widget.parser == null) {
-      setState(() => _failure = widget.setupFailure);
+      setState(() {
+        _isParsingAI = false;
+        _parsedActions = [];
+        _failure = widget.setupFailure;
+      });
       return;
     }
     setState(() {
@@ -2657,7 +2547,7 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
       debugPrint('[VoiceSheet] parse() threw: $e\n$st');
     }
 
-    if (!mounted) return;
+    if (!mounted || request != _parseRequest) return;
     final failed = result == null || !result.succeeded;
     setState(() {
       _parsedActions = result?.actions ?? [];
@@ -2673,7 +2563,7 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
   }
 
   void _applyActions() {
-    if (_isApplying) return;
+    if (_isApplying || _isParsingAI || _parsedActions.isEmpty) return;
     setState(() => _isApplying = true);
 
     final itemsById = {
@@ -2718,6 +2608,7 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
     ];
     final errors = List<String>.from(execResult.errors);
 
+    widget.onApplied?.call(_parsedActions, errors);
     Navigator.pop(context);
 
     if (allMsgs.isNotEmpty) {
@@ -2738,7 +2629,7 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
 
   @override
   void dispose() {
-    _voice.speech.stop();
+    _capture?.cancel();
     _pulse.dispose();
     super.dispose();
   }
@@ -2771,22 +2662,14 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
   Widget build(BuildContext context) {
     final c = context.colors;
     final l10n = context.l10n;
-    final unitPrices = <int, double>{};
-    if (_parsedActions case [SetQuantityAction(:final itemId)]) {
-      for (final item in widget.allItems) {
-        if (item.id == itemId) {
-          unitPrices[itemId] = item.sellingPrice;
-          break;
-        }
-      }
-      for (final entry in ref.watch(cartProvider)) {
-        if (entry.item.id == itemId) {
-          unitPrices[itemId] = entry.effectivePrice;
-          break;
-        }
-      }
-    }
-    final lines = voiceLinesFor(l10n, _parsedActions, unitPrices: unitPrices);
+    final projectedCart = _parsedActions.isEmpty ? const <CartItem>[] : ActionExecutor.preview(
+      _parsedActions,
+      ref.watch(cartProvider),
+      {for (final item in widget.allItems) if (item.id != null) item.id!: item},
+    );
+    final lines = voiceLinesFor(l10n, _parsedActions);
+    final subtotal = projectedCart.fold<int>(0, (total, line) =>
+        total + Money.linePaise(line.effectivePrice, line.quantity));
     final validCount = _parsedActions.where((a) => !isUnmatchedVoiceAction(a)).length;
 
     return SafeArea(
@@ -2816,6 +2699,11 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet>
                   phase: _phase,
                   transcript: _recognized,
                   lines: lines,
+                  reviewSubtotal: validCount > 0 ? AppFormatters.formatCurrency(Money.fromPaise(subtotal)) : null,
+                  reviewItems: [
+                    for (final line in projectedCart)
+                      l10n.voiceActSetQty(line.item.name, line.quantity),
+                  ],
                   applyCount: validCount,
                   pulse: _pulseAnim.value > 1.0,
                   onMic: (_isListening ? _stopAndParse : _startListening),
@@ -3347,12 +3235,10 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
 
 class _PTTOverlay extends StatelessWidget {
   final String transcript;
-  final bool isProcessing;
 
   const _PTTOverlay({
     super.key,
     required this.transcript,
-    required this.isProcessing,
   });
 
   @override
@@ -3374,31 +3260,7 @@ class _PTTOverlay extends StatelessWidget {
           ),
         ],
       ),
-      child: isProcessing
-          ? Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: AppColors.primaryLight,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                const Text(
-                  'AI is analyzing...',
-                  style: TextStyle(
-                    color: AppColors.primaryLight,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                    fontFamily: 'Poppins',
-                  ),
-                ),
-              ],
-            )
-          : Row(
+      child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Padding(

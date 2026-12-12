@@ -32,17 +32,16 @@ void openNewBill(BuildContext context, WidgetRef ref) {
   context.push('/billing');
 }
 
-/// A normal tap starts voice billing (approved: not hidden behind a long
-/// press). It opens New Bill if needed, then signals the existing voice
-/// sheet via [voiceTriggerProvider]; the cart is never cleared.
-void openVoiceBilling(BuildContext context, WidgetRef ref) {
+/// Tap requests capture in the sheet. A hold supplies its finalized transcript.
+void openVoiceBilling(BuildContext context, WidgetRef ref, {String? transcript}) {
   if (!isBillingEnabled(ref)) {
     showBillingUpgradeMessage(context);
     return;
   }
-  final alreadyOnBilling = GoRouterState.of(context).uri.path.startsWith('/billing');
-  if (!alreadyOnBilling) context.push('/billing');
-  Future.delayed(Duration(milliseconds: alreadyOnBilling ? 0 : 450), () {
-    if (context.mounted) ref.read(voiceTriggerProvider.notifier).state++;
-  });
+  final request = VoiceBillingEntry(transcript);
+  if (GoRouter.of(context).routeInformationProvider.value.uri.path == '/billing') {
+    ref.read(voiceTriggerProvider.notifier).state = request;
+  } else {
+    context.push('/billing', extra: request);
+  }
 }

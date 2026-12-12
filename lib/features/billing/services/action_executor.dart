@@ -1,6 +1,7 @@
 import '../../../core/utils/formatters.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../shared/models/item.dart';
+import '../../../shared/models/cart_item.dart';
 import '../providers/billing_providers.dart';
 import '../screens/billing_screen.dart';
 import 'voice_action_parser.dart';
@@ -50,23 +51,6 @@ class ActionExecutor {
   const ActionExecutor({required this.ref, required this.itemsById});
 
   ActionExecutionResult execute(List<VoiceAction> actions) {
-    final messages = <String>[];
-    final warnings = <String>[];
-    final errors = <String>[];
-    bool shouldShowCustomerDialog = false;
-    CustomerNotFoundAction? customerNotFoundAction;
-    bool discountChanged = false;
-    String? newDiscountType;
-    double? newDiscountValue;
-    bool taxChanged = false;
-    String? newTaxType;
-    double? newTaxValue;
-    bool paymentModeChanged = false;
-    String? newPaymentMode;
-    bool customerChanged = false;
-    int? newCustomerId;
-    String? newCustomerName;
-
     // Marks the cart as voice-touched if this batch does anything to its
     // contents — checked once up front rather than per-case so it covers
     // every cart-mutating action the same way, and only those (a discount
@@ -83,7 +67,44 @@ class ActionExecutor {
       ref.read(cartVoiceOriginProvider.notifier).state = true;
     }
 
-    final cartNotifier = ref.read(cartProvider.notifier);
+    return _execute(actions, ref.read(cartProvider.notifier), itemsById);
+  }
+
+  static List<CartItem> preview(
+    List<VoiceAction> actions,
+    List<CartItem> currentCart,
+    Map<int, Item> itemsById,
+  ) {
+    final draft = CartNotifier(currentCart);
+    try {
+      _execute(actions, draft, itemsById);
+      return draft.lines;
+    } finally {
+      draft.dispose();
+    }
+  }
+
+  static ActionExecutionResult _execute(
+    List<VoiceAction> actions,
+    CartNotifier cartNotifier,
+    Map<int, Item> itemsById,
+  ) {
+    final messages = <String>[];
+    final warnings = <String>[];
+    final errors = <String>[];
+    bool shouldShowCustomerDialog = false;
+    CustomerNotFoundAction? customerNotFoundAction;
+    bool discountChanged = false;
+    String? newDiscountType;
+    double? newDiscountValue;
+    bool taxChanged = false;
+    String? newTaxType;
+    double? newTaxValue;
+    bool paymentModeChanged = false;
+    String? newPaymentMode;
+    bool customerChanged = false;
+    int? newCustomerId;
+    String? newCustomerName;
 
     for (final action in actions) {
       switch (action) {
@@ -111,7 +132,7 @@ class ActionExecutor {
             errors.add('${action.itemName} is out of stock');
             break;
           }
-          final currentCart = ref.read(cartProvider);
+          final currentCart = cartNotifier.lines;
           final inCart =
               currentCart.any((c) => c.item.id == action.itemId);
           if (inCart) {
@@ -131,7 +152,7 @@ class ActionExecutor {
             errors.add('${action.itemName} not found');
             break;
           }
-          final cart = ref.read(cartProvider);
+          final cart = cartNotifier.lines;
           final existing =
               cart.where((c) => c.item.id == action.itemId).firstOrNull;
           final currentQty = existing?.quantity ?? 0;
@@ -160,7 +181,7 @@ class ActionExecutor {
           }
 
         case DecreaseQuantityAction():
-          final cart = ref.read(cartProvider);
+          final cart = cartNotifier.lines;
           final existing =
               cart.where((c) => c.item.id == action.itemId).firstOrNull;
           if (existing == null) {
@@ -185,7 +206,7 @@ class ActionExecutor {
           messages.add('Cart cleared');
 
         case UpdatePriceAction():
-          final cart = ref.read(cartProvider);
+          final cart = cartNotifier.lines;
           final inCart =
               cart.any((c) => c.item.id == action.itemId);
           if (!inCart) {
