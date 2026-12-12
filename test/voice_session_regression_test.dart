@@ -3,6 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:vaani/core/di/injector.dart';
+import 'package:vaani/features/auth/repositories/shop_repository.dart';
+import 'package:vaani/features/billing/providers/billing_providers.dart';
+import 'package:vaani/features/billing/utils/billing_entry.dart';
+import 'package:vaani/features/subscription/repositories/subscription_repository.dart';
+import 'package:vaani/features/subscription/services/subscription_api_client.dart';
 import 'package:vaani/core/services/voice_capture.dart';
 import 'package:vaani/features/billing/screens/billing_screen.dart';
 import 'package:vaani/features/billing/services/action_executor.dart';
@@ -88,6 +96,48 @@ void main() {
     await tester.pump();
     expect(speech.cancels, 1);
     expect(submitted, hasLength(2));
+  });
+
+  testWidgets('a second voice command uses the pushed billing route',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    getIt.registerSingleton(SubscriptionRepository(
+      SubscriptionApiClient(''), ShopRepository(),
+    ));
+    addTearDown(() => getIt.unregister<SubscriptionRepository>());
+    final received = <String?>[];
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (context, _) => Consumer(
+        builder: (context, ref, _) => Scaffold(
+          body: TextButton(
+            onPressed: () => openVoiceBilling(context, ref, transcript: 'two pens'),
+            child: const Text('Home Speak'),
+          ),
+        ),
+      )),
+      GoRoute(path: '/billing', builder: (context, state) {
+        received.add((state.extra as VoiceBillingEntry).transcript);
+        return Consumer(builder: (context, ref, _) {
+          ref.listen(voiceTriggerProvider, (_, entry) {
+            if (entry != null) received.add(entry.transcript);
+          });
+          return Scaffold(body: TextButton(
+            onPressed: () => openVoiceBilling(context, ref, transcript: 'three pens'),
+            child: const Text('Bill Speak'),
+          ));
+        });
+      }),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(child: MaterialApp.router(routerConfig: router)));
+    await tester.tap(find.text('Home Speak'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bill Speak'));
+    await tester.pumpAndSettle();
+    expect(received, ['two pens', 'three pens']);
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('Home Speak'), findsOneWidget);
   });
 
   test('rapid release during initialization never starts the native mic', () async {

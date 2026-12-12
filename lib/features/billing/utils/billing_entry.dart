@@ -39,7 +39,8 @@ void openVoiceBilling(BuildContext context, WidgetRef ref, {String? transcript})
     return;
   }
   final request = VoiceBillingEntry(transcript);
-  if (GoRouter.of(context).routeInformationProvider.value.uri.path == '/billing') {
+  final router = GoRouter.of(context);
+  if (router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation == '/billing') {
     ref.read(voiceTriggerProvider.notifier).state = request;
   } else {
     context.push('/billing', extra: request);
