@@ -401,7 +401,7 @@ void main() {
     expect(results, isEmpty);
   });
 
-  testWidgets('unfinished recognized text requires explicit approval before submission',
+  testWidgets('unfinished recognized text is submitted once on release without a modal',
       (tester) async {
     final speech = _Speech()..ready.complete();
     final results = <String>[];
@@ -416,18 +416,14 @@ void main() {
         child: const SizedBox(width: 56, height: 56, child: Text('Speak')),
       )),
     )));
-    for (final approve in [false, true]) {
-      final gesture = await tester.startGesture(tester.getCenter(find.text('Speak')));
-      await tester.pump(const Duration(milliseconds: 510));
-      speech.attempt.result('two pens', isFinal: false);
-      await gesture.up();
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.pumpAndSettle();
-      expect(results, isEmpty);
-      expect(find.text('two pens'), findsOneWidget);
-      await tester.tap(find.text(approve ? 'Review voice command' : 'Cancel'));
-      await tester.pumpAndSettle();
-    }
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Speak')));
+    await tester.pump(const Duration(milliseconds: 510));
+    speech.attempt.result('two pens', isFinal: false);
+    expect(results, isEmpty);
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(results, ['two pens']);
   });
 

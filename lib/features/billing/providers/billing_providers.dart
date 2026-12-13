@@ -4,9 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/voice_trace.dart';
 
 class VoiceBillingEntry {
-  const VoiceBillingEntry(this.transcript, {this.trace, this.requiresConfirmation = false});
+  const VoiceBillingEntry(this.transcript, {this.trace});
 
-  final bool requiresConfirmation;
 
   final String transcript;
   final VoiceTrace? trace;

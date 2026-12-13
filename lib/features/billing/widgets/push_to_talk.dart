@@ -147,34 +147,11 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     _released = true;
     widget.onRecordingChanged?.call(false);
     _showActivity(VoiceActivityPhase.finalizing, _partial);
-    var transcript = await capture.finish();
+    final finalized = await capture.finish();
     if (!mounted || _capture != capture) return;
     _capture = null;
     setState(() => _accessible = false);
-    final useRecoveredText = transcript.isEmpty && capture.recoverableTranscript.isNotEmpty;
-    if (useRecoveredText) {
-      _clearActivity();
-      final l10n = context.l10n;
-      final approved = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(l10n.voiceHeardLabel),
-          content: Text(capture.recoverableTranscript),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(l10n.voiceReviewTitle),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || approved != true) return;
-      transcript = capture.recoverableTranscript;
-    }
+    final transcript = finalized.isEmpty ? capture.recoverableTranscript : finalized;
     if (transcript.isEmpty) {
       _clearActivity();
       final error = capture.nativeError;
@@ -196,10 +173,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     } else {
       if (widget.control == 'home') _anchor = null;
       _showActivity(VoiceActivityPhase.processing, transcript);
-      openVoiceBilling(context, ref,
-        transcript: transcript, trace: capture.trace,
-        requiresConfirmation: useRecoveredText,
-      );
+      openVoiceBilling(context, ref, transcript: transcript, trace: capture.trace);
       _ownedActivity = null;
     }
   }
