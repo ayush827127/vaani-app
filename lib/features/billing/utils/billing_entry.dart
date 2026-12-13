@@ -47,13 +47,14 @@ void openBillFromVoiceTap(BuildContext context, WidgetRef ref) {
 void openVoiceBilling(BuildContext context, WidgetRef ref, {
   required String transcript,
   VoiceTrace? trace,
+  bool requiresConfirmation = false,
 }) {
   if (transcript.trim().isEmpty) return;
   if (!isBillingEnabled(ref)) {
     showBillingUpgradeMessage(context);
     return;
   }
-  final request = VoiceBillingEntry(transcript, trace: trace);
+  final request = VoiceBillingEntry(transcript, trace: trace, requiresConfirmation: requiresConfirmation);
   trace?.event('voice_bill_requested');
   final router = GoRouter.of(context);
   if (router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation == '/billing') {

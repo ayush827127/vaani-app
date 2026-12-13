@@ -27,6 +27,8 @@ class VoiceCapture {
   final Duration finalWait;
   final VoiceTrace? trace;
   String? nativeError;
+  String _partial = '';
+  String recoverableTranscript = '';
   final _final = Completer<String>();
   late final Future<bool> _starting;
   Future<String>? _finishing;
@@ -47,6 +49,7 @@ class VoiceCapture {
       return;
     }
     trace?.event(isFinal ? 'final_result chars=${words.length}' : 'partial_result chars=${words.length}');
+    if (words.trim().isNotEmpty) _partial = words.trim();
     onWords(words);
     if (isFinal) _final.complete(words.trim());
   }
@@ -82,7 +85,13 @@ class VoiceCapture {
       trace?.event('awaiting_final');
       final transcript = await _final.future.timeout(finalWait, onTimeout: () => '');
       trace?.event(transcript.isEmpty ? 'no_final' : 'final_accepted');
-      if (transcript.isEmpty && _acceptsResults) await _cancel();
+      if (transcript.isEmpty && _acceptsResults) {
+        if (nativeError == null || nativeError == 'error_no_match' ||
+            nativeError == 'error_speech_timeout') {
+          recoverableTranscript = _partial;
+        }
+        await _cancel();
+      }
       return _acceptsResults ? transcript : '';
     } catch (_) {
       return '';
@@ -94,6 +103,7 @@ class VoiceCapture {
   Future<void> cancel() async {
     if (!_acceptsResults) return;
     _acceptsResults = false;
+    recoverableTranscript = '';
     trace?.event('capture_cancelled');
     if (!_final.isCompleted) _final.complete('');
     try {

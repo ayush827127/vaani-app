@@ -401,6 +401,36 @@ void main() {
     expect(results, isEmpty);
   });
 
+  testWidgets('unfinished recognized text requires explicit approval before submission',
+      (tester) async {
+    final speech = _Speech()..ready.complete();
+    final results = <String>[];
+    await tester.pumpWidget(ProviderScope(child: MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(body: PushToTalk(
+        label: 'Speak',
+        control: 'test',
+        createCapture: speech.capture,
+        onFinished: results.add,
+        child: const SizedBox(width: 56, height: 56, child: Text('Speak')),
+      )),
+    )));
+    for (final approve in [false, true]) {
+      final gesture = await tester.startGesture(tester.getCenter(find.text('Speak')));
+      await tester.pump(const Duration(milliseconds: 510));
+      speech.attempt.result('two pens', isFinal: false);
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(results, isEmpty);
+      expect(find.text('two pens'), findsOneWidget);
+      await tester.tap(find.text(approve ? 'Review voice command' : 'Cancel'));
+      await tester.pumpAndSettle();
+    }
+    expect(results, ['two pens']);
+  });
+
   test('partial-only recognition and silence cannot submit cart commands', () async {
     for (final hasPartial in [false, true]) {
       final speech = _Speech()..ready.complete();
@@ -408,6 +438,7 @@ void main() {
       await attempt.start();
       if (hasPartial) attempt.result('five pens', isFinal: false);
       expect(await attempt.finish(), isEmpty);
+      expect(attempt.recoverableTranscript, hasPartial ? 'five pens' : '');
     }
   });
 
