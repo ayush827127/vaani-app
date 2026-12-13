@@ -64,7 +64,6 @@ class VoiceRecognitionService {
           ),
           listenOptions: SpeechListenOptions(
             pauseFor: const Duration(seconds: 15),
-            onDevice: const bool.fromEnvironment('VAANI_QA_LOCAL_SPEECH'),
             listenFor: const Duration(minutes: 2),
             localeId: localeId,
             partialResults: true,
