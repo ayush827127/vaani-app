@@ -468,6 +468,11 @@ void main() {
     ], original, {1: pen, 2: biscuit});
     expect(draft.map((line) => line.quantity), [4, 3]);
     expect(draft.fold<double>(0, (sum, line) => sum + line.lineTotal), 74);
+    expect(voiceRequiresConfirmation(
+      const [IncreaseQuantityAction(itemId: 1, itemName: 'Pen', delta: 1)],
+      original,
+      [item(1, 'Pen', 12, 1)],
+    ), isTrue);
     expect(original.single.quantity, 2);
     expect(original.single.effectivePrice, 12);
     expect(pen.stockQuantity, 5);

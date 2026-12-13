@@ -491,7 +491,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       } else if (result.requiresConfirmation ||
           !identical(cart, ref.read(cartProvider)) ||
           !identical(billingContext.items, _allItems) ||
-          voiceRequiresConfirmation(result.actions, cart)) {
+          voiceRequiresConfirmation(result.actions, cart, _allItems)) {
         clearActivity();
         await _confirmVoiceCommand(entry, result.actions);
       } else {
