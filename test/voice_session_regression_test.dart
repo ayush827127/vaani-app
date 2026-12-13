@@ -1,6 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:vaani/features/inventory/repositories/item_repository.dart';
+import 'package:vaani/features/customers/repositories/customer_repository.dart';
+import 'package:vaani/features/billing/widgets/voice_activity_overlay.dart';
+import 'package:vaani/shared/models/customer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -46,8 +55,20 @@ class _Speech {
   }
 }
 
+class _Items extends ItemRepository {
+  _Items(this.item);
+  final Item item;
+  @override
+  Future<List<Item>> getAllItems(int shopId) async => [item];
+}
+
+class _Customers extends CustomerRepository {
+  @override
+  Future<List<Customer>> getAllCustomers(int shopId) async => [];
+}
+
 void main() {
-  testWidgets('tap only hints, each hold waits for release and a final transcript',
+  testWidgets('tap never captures, each hold waits for release and a final transcript',
       (tester) async {
     final speech = _Speech()..ready.complete();
     final submitted = <String>[];
@@ -69,7 +90,6 @@ void main() {
     final button = find.text('Speak');
     await tester.tap(button);
     await tester.pump();
-    expect(find.text('Press and hold to speak'), findsOneWidget);
     expect(speech.starts, 0);
 
     for (final text in ['two pens', 'three pens']) {
@@ -100,6 +120,140 @@ void main() {
     await tester.pump();
     expect(speech.cancels, 1);
     expect(submitted, hasLength(2));
+  });
+
+  testWidgets('voice tap opens New Bill without capture and stays on an open bill',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    getIt.registerSingleton(SubscriptionRepository(
+      SubscriptionApiClient(''), ShopRepository(),
+    ));
+    addTearDown(() => getIt.unregister<SubscriptionRepository>());
+    Widget control(BuildContext context, WidgetRef ref) => Scaffold(
+      body: TextButton(
+        onPressed: () => openBillFromVoiceTap(context, ref),
+        child: const Text('Tap microphone'),
+      ),
+    );
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, __) => Consumer(builder: (c, ref, _) => control(c, ref))),
+      GoRoute(path: '/billing', builder: (_, __) => Consumer(builder: (c, ref, _) => control(c, ref))),
+    ]);
+    addTearDown(router.dispose);
+    final scope = ProviderContainer();
+    addTearDown(scope.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(container: scope,
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.tap(find.text('Tap microphone'));
+    await tester.pumpAndSettle();
+    final bill = router.routerDelegate.currentConfiguration.last;
+    expect(bill.matchedLocation, '/billing');
+    await tester.tap(find.text('Tap microphone'));
+    await tester.pumpAndSettle();
+    expect(router.routerDelegate.currentConfiguration.last, same(bill));
+    expect(scope.read(voiceActivityProvider), isNull);
+    expect(scope.read(voiceTriggerProvider), isNull);
+  });
+
+  testWidgets('live speech and processing share the panel above the footer',
+      (tester) async {
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container, child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: Stack(fit: StackFit.expand, children: [VoiceActivityOverlay()]),
+          bottomNavigationBar: SizedBox(height: 64, child: Text('Footer microphone')),
+        ),
+      ),
+    ));
+    container.read(voiceActivityProvider.notifier).state =
+      const VoiceActivity(VoiceActivityPhase.listening, 'first partial');
+    await tester.pump();
+    expect(find.text('Listening...'), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('first partial')).dy,
+        lessThan(tester.getTopLeft(find.text('Footer microphone')).dy));
+    container.read(voiceActivityProvider.notifier).state =
+      const VoiceActivity(VoiceActivityPhase.processing, 'final command');
+    await tester.pump();
+    expect(find.text('first partial'), findsNothing);
+    expect(find.text('final command'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('clear voice item command applies automatically and removal waits for confirmation',
+      (tester) async {
+    dotenv.testLoad(fileInput: 'BACKEND_API_BASE_URL=');
+    SharedPreferences.setMockInitialValues({'shop_id': 1});
+    final now = DateTime(2026);
+    final light = Item(id: 9, shopId: 1, name: 'Green Laser Light',
+      sellingPrice: 250, stockQuantity: 48, inventoryEnabled: true,
+      createdAt: now, updatedAt: now);
+    getIt.registerSingleton<ItemRepository>(_Items(light));
+    getIt.registerSingleton<CustomerRepository>(_Customers());
+    getIt.registerSingleton<SubscriptionRepository>(
+      SubscriptionRepository(SubscriptionApiClient(''), ShopRepository()),
+    );
+    addTearDown(() => getIt.reset());
+    const tts = MethodChannel('flutter_tts');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(tts, (_) async => 1);
+    addTearDown(() => messenger.setMockMethodCallHandler(tts, null));
+    final response = Completer<http.Response>();
+    var requests = 0;
+    final parser = VoiceActionParser('http://localhost', 'synthetic', client: MockClient((_) {
+      requests++;
+      if (requests == 1) return response.future;
+      final actions = requests == 2
+          ? '[{"action":"set_quantity","item":"Green Laser","quantity":3}]'
+          : '[{"action":"remove_item","item":"Green Laser Light"}]';
+      return Future.value(http.Response(jsonEncode({'data': {'text': actions}}), 200));
+    }));
+    final scope = ProviderContainer();
+    addTearDown(scope.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(container: scope,
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Stack(children: [BillingScreen(voiceParser: parser), const VoiceActivityOverlay()]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    void submit(String transcript) {
+      scope.read(voiceActivityProvider.notifier).state = VoiceActivity(VoiceActivityPhase.processing, transcript);
+      scope.read(voiceTriggerProvider.notifier).state = VoiceBillingEntry(transcript);
+    }
+    submit('दो पीस ग्रीन लेजर लाइट');
+    await tester.pump();
+    expect(scope.read(cartProvider), isEmpty);
+    expect(find.byType(VoiceSheetView), findsNothing);
+    response.complete(http.Response(jsonEncode({'data': {
+      'text': '[{"action":"set_quantity","item":"Green Laser Light","quantity":2}]',
+    }}), 200));
+    await tester.pumpAndSettle();
+    expect(scope.read(cartProvider).single.quantity, 2);
+    expect(scope.read(cartProvider).single.lineTotal, 500);
+    expect(scope.read(voiceActivityProvider), isNull);
+    expect(find.byType(VoiceSheetView), findsNothing);
+    submit('Three green laser');
+    await tester.pumpAndSettle();
+    expect(scope.read(cartProvider).single.quantity, 2);
+    expect(find.byType(VoiceSheetView), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(scope.read(cartProvider).single.quantity, 2);
+    submit('Remove the green laser light');
+    await tester.pumpAndSettle();
+    expect(scope.read(cartProvider).single.quantity, 2);
+    expect(find.byType(VoiceSheetView), findsOneWidget);
+    await tester.tap(find.text('Apply 1 change(s)'));
+    await tester.pumpAndSettle();
+    expect(scope.read(cartProvider), isEmpty);
+    expect(requests, 3);
   });
 
   testWidgets('accessibility actions start, finish and cancel without an ordinary tap',

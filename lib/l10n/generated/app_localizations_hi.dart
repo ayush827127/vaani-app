@@ -2303,7 +2303,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get voiceReviewTitle => 'वॉइस कमांड की समीक्षा करें';
 
   @override
-  String get voiceListeningNow => 'सुन रहे हैं… अब बोलिए';
+  String get voiceListeningNow => 'सुन रहे हैं…';
 
   @override
   String get voiceProcessing => 'आपकी बात समझ रहे हैं…';

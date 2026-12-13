@@ -142,7 +142,10 @@ class VoiceParseResult {
   final List<VoiceAction> actions;
   final String? failureReason;
 
-  const VoiceParseResult({required this.actions, this.failureReason});
+  final bool requiresConfirmation;
+  const VoiceParseResult({
+    required this.actions, this.failureReason, this.requiresConfirmation = false,
+  });
 
   bool get succeeded => failureReason == null && actions.isNotEmpty;
 }
@@ -316,11 +319,21 @@ class VoiceActionParser {
     }
 
     final actions = <VoiceAction>[];
-    for (var i = 0; i < jsonList.length; i++) {
-      if (jsonList[i] is! Map<String, dynamic>) continue;
-      final item = jsonList[i] as Map<String, dynamic>;
-      final action = _parseAction(item, context);
-      if (action != null) actions.add(action);
+    var requiresConfirmation = false;
+    for (final value in jsonList) {
+      if (value is! Map<String, dynamic>) {
+        requiresConfirmation = true;
+        continue;
+      }
+      final action = _parseAction(value, context);
+      if (action == null) {
+        requiresConfirmation = true;
+        continue;
+      }
+      actions.add(action);
+      if (!_isCertainProductAction(action, value, context.items)) {
+        requiresConfirmation = true;
+      }
     }
 
 
@@ -331,7 +344,7 @@ class VoiceActionParser {
       );
     }
 
-    return VoiceParseResult(actions: actions);
+    return VoiceParseResult(actions: actions, requiresConfirmation: requiresConfirmation);
   }
 
   VoiceAction? _parseAction(Map<String, dynamic> item, BillingContext ctx) {
@@ -350,7 +363,9 @@ class VoiceActionParser {
         if (type == 'remove_item') {
           return RemoveItemAction(itemId: matchedItem.id!, itemName: matchedItem.name);
         }
-        final qty = _parseInt(item['quantity'] ?? item['delta']);
+        final rawQuantity = item['quantity'] ?? item['delta'];
+        if (rawQuantity is double && !rawQuantity.isFinite) return null;
+        final qty = _parseInt(rawQuantity);
         if (type == 'set_quantity') {
           final hasWarning =
               matchedItem.stockQuantity > 0 && qty > matchedItem.stockQuantity;
@@ -383,7 +398,7 @@ class VoiceActionParser {
         final matchedItem = _findItem(itemName, ctx.items);
         if (matchedItem == null) return UnknownItemAction(rawName: itemName);
         final price = _parseDouble(item['price']);
-        if (price <= 0) return null;
+        if (!price.isFinite || price <= 0) return null;
         return UpdatePriceAction(
           itemId: matchedItem.id!,
           itemName: matchedItem.name,
@@ -545,6 +560,36 @@ IMPORTANT: Item field must contain the EXACT name from the catalog above (copy v
 
 Return ONLY a JSON array, no markdown, no backticks, no explanation:
 [{"action":"...","item":"...","quantity":...}]''';
+  }
+
+  bool _isCertainProductAction(
+    VoiceAction action, Map<String, dynamic> raw, List<Item> items,
+  ) {
+    final itemId = switch (action) {
+      SetQuantityAction(:final itemId) ||
+      IncreaseQuantityAction(:final itemId) ||
+      UpdatePriceAction(:final itemId) => itemId,
+      _ => null,
+    };
+    if (itemId == null) return false;
+    if (action is SetQuantityAction || action is IncreaseQuantityAction) {
+      final rawQuantity = raw['quantity'] ?? raw['delta'];
+      final quantity = num.tryParse(rawQuantity.toString());
+      final parsedQuantity = switch (action) {
+        SetQuantityAction(:final quantity) => quantity,
+        IncreaseQuantityAction(:final delta) => delta,
+        _ => null,
+      };
+      if (quantity == null || !quantity.isFinite || quantity < 1 ||
+          quantity > 9999 || quantity != parsedQuantity) {
+        return false;
+      }
+    }
+    final name = (raw['item'] ?? '').toString().trim().toLowerCase();
+    final exact = items.where((item) =>
+        item.name.trim().toLowerCase() == name ||
+        item.aliases.any((alias) => alias.trim().toLowerCase() == name));
+    return exact.length == 1 && exact.single.id == itemId;
   }
 
   Item? _findItem(String name, List<Item> items) {

@@ -808,7 +808,7 @@
   "voiceAccessibleFinish": "Finish recording and review",
   "voiceAccessibleCancel": "Cancel recording",
   "voiceReviewTitle": "Review voice command",
-  "voiceListeningNow": "Listening… speak now",
+  "voiceListeningNow": "Listening...",
   "voiceProcessing": "Understanding your request…",
   "voiceHeardLabel": "What I heard",
   "voiceEditAction": "Edit",

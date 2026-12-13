@@ -139,7 +139,10 @@ class BillingScreen extends ConsumerStatefulWidget {
   // the same customer again right after opening their profile.
   final Customer? initialCustomer;
   final VoiceBillingEntry? initialVoice;
-  const BillingScreen({super.key, this.initialCustomer, this.initialVoice});
+  @visibleForTesting
+  final VoiceActionParser? voiceParser;
+
+  const BillingScreen({super.key, this.initialCustomer, this.initialVoice, this.voiceParser});
 
   @override
   ConsumerState<BillingScreen> createState() => _BillingScreenState();
@@ -170,7 +173,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
   VoiceFailure _voiceSetupFailure = VoiceFailure.service;
   List<Customer> _customers = [];
   late final Future<void> _initialization;
-  bool _voiceSheetOpen = false;
+  bool _voiceCommandInFlight = false;
 
   String _discountType = 'none';
   double _discountValue = 0;
@@ -204,7 +207,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     final initialVoice = widget.initialVoice;
     if (initialVoice != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showVoiceSheet(initialVoice);
+        if (mounted) _processVoiceCommand(initialVoice);
       });
     }
   }
@@ -249,11 +252,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       _shopId = prefs.getInt(AppConstants.keyShopId) ?? 1;
       _isGridView = prefs.getBool('billing_grid_view') ?? true;
     });
+    _voiceParser = widget.voiceParser;
     final backendBaseUrl = dotenv.env['BACKEND_API_BASE_URL'] ?? '';
     final shopToken = prefs.getString(AppConstants.keyShopBackendToken);
-    if (backendBaseUrl.isNotEmpty && shopToken != null && shopToken.isNotEmpty) {
+    if (_voiceParser == null && backendBaseUrl.isNotEmpty && shopToken != null && shopToken.isNotEmpty) {
       _voiceParser = VoiceActionParser(backendBaseUrl, shopToken);
-    } else if (backendBaseUrl.isNotEmpty) {
+    } else if (_voiceParser == null && backendBaseUrl.isNotEmpty) {
       _voiceSetupFailure = VoiceFailure.signIn;
     }
     // Items and customers are independent: load them concurrently.
@@ -428,19 +432,90 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     );
   }
 
-  Future<void> _showVoiceSheet(VoiceBillingEntry entry) async {
-    if (_voiceSheetOpen) return;
-    _voiceSheetOpen = true;
+  Future<void> _processVoiceCommand(VoiceBillingEntry entry) async {
+    if (_voiceCommandInFlight) return;
+    _voiceCommandInFlight = true;
+    final activity = ref.read(voiceActivityProvider);
+    final activityController = ref.read(voiceActivityProvider.notifier);
+
+    void clearActivity() {
+      if (activityController.mounted && identical(activityController.state, activity)) {
+        activityController.state = null;
+      }
+    }
+
     try {
       await _initialization;
-      if (!mounted || !ref.read(subscriptionProvider.notifier).isModuleEnabled('billing')) return;
-      await _openVoiceSheet(entry);
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false ||
+          !ref.read(subscriptionProvider.notifier).isModuleEnabled('billing')) {
+        return;
+      }
+      final parser = _voiceParser;
+      if (parser == null) {
+        _showVoiceFailure(_voiceSetupFailure);
+        return;
+      }
+      final cart = ref.read(cartProvider);
+      final billingContext = BillingContext(
+        items: _allItems, customers: _customers, cartItems: cart,
+        paymentMode: _paymentMode, discountType: _discountType,
+        discountValue: _discountValue, taxType: _taxOverrideType,
+        taxValue: _taxOverrideValue, customerName: _selectedCustomer?.name,
+      );
+      entry.trace?.event('parser_request chars=${entry.transcript.length}');
+      final result = await parser.parse(entry.transcript, billingContext, trace: entry.trace);
+      if (!mounted || ModalRoute.of(context)?.isCurrent == false ||
+          !ref.read(subscriptionProvider.notifier).isModuleEnabled('billing')) {
+        return;
+      }
+      entry.trace?.event('parser_outcome actions=${result.actions.length} success=${result.succeeded}');
+      if (!result.succeeded) {
+        final failure = classifyVoiceFailure(result.failureReason);
+        _showVoiceFailure(
+          failure,
+          onRetry: failure == VoiceFailure.offline || failure == VoiceFailure.service
+              ? () {
+                  if (!mounted || _voiceCommandInFlight ||
+                      ModalRoute.of(context)?.isCurrent == false ||
+                      activityController.state != null) {
+                    return;
+                  }
+                  activityController.state = VoiceActivity(
+                    VoiceActivityPhase.processing, entry.transcript,
+                    anchor: activity?.anchor,
+                  );
+                  _processVoiceCommand(entry);
+                }
+              : null,
+        );
+      } else if (result.requiresConfirmation ||
+          !identical(cart, ref.read(cartProvider)) ||
+          !identical(billingContext.items, _allItems) ||
+          voiceRequiresConfirmation(result.actions, cart)) {
+        clearActivity();
+        await _confirmVoiceCommand(entry, result.actions);
+      } else {
+        _executeVoiceActions(result.actions, entry.trace);
+      }
+    } catch (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent != false) {
+        _showVoiceFailure(VoiceFailure.service);
+      }
     } finally {
-      _voiceSheetOpen = false;
+      clearActivity();
+      _voiceCommandInFlight = false;
     }
   }
 
-  Future<void> _openVoiceSheet(VoiceBillingEntry entry) {
+  void _showVoiceFailure(VoiceFailure failure, {VoidCallback? onRetry}) {
+    final l10n = context.l10n;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text('${voiceFailureMessage(l10n, failure)} ${l10n.voiceCartUnchanged}'),
+      action: onRetry == null ? null : SnackBarAction(label: l10n.voiceRetry, onPressed: onRetry),
+    ));
+  }
+
+  Future<void> _confirmVoiceCommand(VoiceBillingEntry entry, List<VoiceAction> actions) {
     FocusScope.of(context).unfocus();
     return showModalBottomSheet<void>(
       context: context,
@@ -454,7 +529,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
         parser: _voiceParser,
         setupFailure: _voiceSetupFailure,
         initialTranscript: entry.transcript,
-        onApplied: _speakAppliedVoice,
+        initialActions: actions,
+        onApply: (confirmed) => _executeVoiceActions(confirmed, entry.trace),
         trace: entry.trace,
         discountType: _discountType,
         discountValue: _discountValue,
@@ -462,16 +538,51 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
         taxValue: _taxOverrideValue,
         paymentMode: _paymentMode,
         selectedCustomer: _selectedCustomer,
-        onDiscountChanged: (t, v) =>
-            setState(() { _discountType = t; _discountValue = v; }),
-        onTaxChanged: (t, v) =>
-            setState(() { _taxOverrideType = t; _taxOverrideValue = v; }),
-        onPaymentModeChanged: (m) => setState(() => _paymentMode = m),
-        onCustomerChanged: (c) => setState(() => _selectedCustomer = c),
-        onCustomerNotFound: (name, phone) =>
-            _showAddCustomerDialog(name, phone),
       ),
     );
+  }
+
+  void _executeVoiceActions(List<VoiceAction> actions, VoiceTrace? trace) {
+    if (!mounted || !ref.read(subscriptionProvider.notifier).isModuleEnabled('billing')) return;
+    final executor = ActionExecutor(ref: ref, itemsById: {
+      for (final item in _allItems) if (item.id != null) item.id!: item,
+    });
+    final result = executor.execute(actions);
+    trace?.event('apply_to_cart actions=${actions.length} errors=${result.errors.length}');
+    setState(() {
+      if (result.discountChanged) {
+        _discountType = result.newDiscountType!;
+        _discountValue = result.newDiscountValue!;
+      }
+      if (result.taxChanged) {
+        _taxOverrideType = result.newTaxType!;
+        _taxOverrideValue = result.newTaxValue!;
+      }
+      if (result.paymentModeChanged) _paymentMode = result.newPaymentMode!;
+      if (result.customerChanged && result.newCustomerId != null) {
+        final customer = _customers.where((c) => c.id == result.newCustomerId).firstOrNull;
+        if (customer != null) _selectedCustomer = customer;
+      }
+    });
+    if (result.shouldShowCustomerDialog && result.customerNotFoundAction != null) {
+      final customer = result.customerNotFoundAction!;
+      _showAddCustomerDialog(customer.name, customer.phone);
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    final messages = [...result.messages, ...result.warnings.map((warning) => '⚠ $warning')];
+    if (messages.isNotEmpty) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(messages.join(' · ')),
+        backgroundColor: context.colors.success,
+      ));
+    }
+    if (result.errors.isNotEmpty) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(result.errors.join(', ')),
+        backgroundColor: context.colors.danger,
+      ));
+    }
+    _speakAppliedVoice(actions, result.errors);
   }
 
   void _speakAppliedVoice(List<VoiceAction> actions, List<String> errors) {
@@ -935,7 +1046,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
   @override
   Widget build(BuildContext context) {
     ref.listen(voiceTriggerProvider, (_, entry) {
-      if (entry != null) _showVoiceSheet(entry);
+      if (entry != null) _processVoiceCommand(entry);
     });
     // Resets cartVoiceOriginProvider the moment the cart empties — covers
     // every way that happens (voice "clear cart", the manual clear button,
@@ -946,10 +1057,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     });
 
     final hasCart = ref.watch(cartProvider.select((cart) => cart.isNotEmpty));
-    final pttRecording = ref.watch(pttRecordingProvider);
-    final partialTranscript = ref.watch(pttPartialTranscriptProvider);
-    final showPttOverlay = pttRecording;
-
     return PopScope(
       canPop: !hasCart,
       onPopInvokedWithResult: (didPop, _) {
@@ -991,23 +1098,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
               // ── Item list / grid ─────────────────────────────────────────
               Expanded(child: _buildItemArea()),
             ],
-            // ── PTT live transcript + AI processing overlay ───────────────────
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              transitionBuilder: (child, anim) => SlideTransition(
-                position: Tween<Offset>(
-                        begin: const Offset(0, 1), end: Offset.zero)
-                    .animate(
-                        CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
-                child: FadeTransition(opacity: anim, child: child),
-              ),
-              child: showPttOverlay
-                  ? _PTTOverlay(
-                      key: const ValueKey('ptt_overlay'),
-                      transcript: partialTranscript,
-                    )
-                  : const SizedBox.shrink(key: ValueKey('ptt_empty')),
-            ),
           ],
         ),
       ),
@@ -2364,19 +2454,14 @@ class _VoiceSheet extends ConsumerStatefulWidget {
   final VoiceFailure setupFailure;
   final String initialTranscript;
   final VoiceTrace? trace;
-  final void Function(List<VoiceAction>, List<String>)? onApplied;
+  final ValueChanged<List<VoiceAction>> onApply;
+  final List<VoiceAction> initialActions;
   final String discountType;
   final double discountValue;
   final String taxType;
   final double taxValue;
   final String paymentMode;
   final Customer? selectedCustomer;
-  final void Function(String type, double value) onDiscountChanged;
-  final void Function(String type, double value) onTaxChanged;
-  final void Function(String mode) onPaymentModeChanged;
-  final void Function(Customer customer) onCustomerChanged;
-  final void Function(String name, String? phone) onCustomerNotFound;
-
   const _VoiceSheet({
     required this.allItems,
     required this.customers,
@@ -2384,18 +2469,14 @@ class _VoiceSheet extends ConsumerStatefulWidget {
     required this.setupFailure,
     required this.initialTranscript,
     this.trace,
-    this.onApplied,
+    required this.onApply,
+    required this.initialActions,
     required this.discountType,
     required this.discountValue,
     required this.taxType,
     required this.taxValue,
     required this.paymentMode,
     this.selectedCustomer,
-    required this.onDiscountChanged,
-    required this.onTaxChanged,
-    required this.onPaymentModeChanged,
-    required this.onCustomerChanged,
-    required this.onCustomerNotFound,
   });
 
   @override
@@ -2404,19 +2485,11 @@ class _VoiceSheet extends ConsumerStatefulWidget {
 
 class _VoiceSheetState extends ConsumerState<_VoiceSheet> {
   late String _recognized = widget.initialTranscript;
-  List<VoiceAction> _parsedActions = [];
-  bool _isParsingAI = true;
+  late List<VoiceAction> _parsedActions = widget.initialActions;
+  bool _isParsingAI = false;
   bool _isApplying = false;
   int _parseRequest = 0;
   VoiceFailure? _failure;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _parseResults(_recognized);
-    });
-  }
 
   Future<void> _parseResults(String input) async {
     if (!mounted) return;
@@ -2481,66 +2554,9 @@ class _VoiceSheetState extends ConsumerState<_VoiceSheet> {
     if (_isApplying || _isParsingAI || _parsedActions.isEmpty) return;
     setState(() => _isApplying = true);
 
-    final itemsById = {
-      for (final p in widget.allItems) if (p.id != null) p.id!: p
-    };
-    final executor = ActionExecutor(ref: ref, itemsById: itemsById);
-    final execResult = executor.execute(_parsedActions);
-    widget.trace?.event('apply_to_cart actions=${_parsedActions.length} errors=${execResult.errors.length}');
-
-    // Trigger parent callbacks for non-cart state changes
-    if (execResult.discountChanged) {
-      widget.onDiscountChanged(
-          execResult.newDiscountType!, execResult.newDiscountValue!);
-    }
-    if (execResult.taxChanged) {
-      widget.onTaxChanged(execResult.newTaxType!, execResult.newTaxValue!);
-    }
-    if (execResult.paymentModeChanged) {
-      widget.onPaymentModeChanged(execResult.newPaymentMode!);
-    }
-    if (execResult.customerChanged && execResult.newCustomerId != null) {
-      final customer = widget.customers
-          .where((c) => c.id == execResult.newCustomerId)
-          .firstOrNull;
-      if (customer != null) widget.onCustomerChanged(customer);
-    }
-    if (execResult.shouldShowCustomerDialog &&
-        execResult.customerNotFoundAction != null) {
-      widget.onCustomerNotFound(
-        execResult.customerNotFoundAction!.name,
-        execResult.customerNotFoundAction!.phone,
-      );
-    }
-
-    // Capture context-dependent values BEFORE pop — the sheet's context becomes
-    // invalid once Navigator.pop() starts the exit animation.
-    final messenger = ScaffoldMessenger.of(context);
-    final successColor = context.colors.success;
-    final dangerColor = context.colors.danger;
-    final allMsgs = [
-      ...execResult.messages,
-      ...execResult.warnings.map((w) => '⚠ $w'),
-    ];
-    final errors = List<String>.from(execResult.errors);
-
-    widget.onApplied?.call(_parsedActions, errors);
+    final actions = _parsedActions;
     Navigator.pop(context);
-
-    if (allMsgs.isNotEmpty) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(allMsgs.join(' · ')),
-        backgroundColor: successColor,
-        duration: const Duration(seconds: 3),
-      ));
-    }
-    if (errors.isNotEmpty) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(errors.join(', ')),
-        backgroundColor: dangerColor,
-        duration: const Duration(seconds: 3),
-      ));
-    }
+    widget.onApply(actions);
   }
 
   VoicePhase get _phase {
@@ -3118,78 +3134,6 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
           ),
         ],
       ),
-    );
-  }
-}
-
-// ── PTT Live Transcript Overlay ───────────────────────────────────────────────
-
-class _PTTOverlay extends StatelessWidget {
-  final String transcript;
-
-  const _PTTOverlay({
-    super.key,
-    required this.transcript,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.primaryLight.withValues(alpha: 0.4)),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryLight.withValues(alpha: 0.18),
-            blurRadius: 24,
-            spreadRadius: 2,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.mic_rounded, color: AppColors.primaryLight, size: 20),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Listening...',
-                        style: TextStyle(
-                          color: AppColors.primaryLight,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                          fontFamily: 'Poppins',
-                        ),
-                      ),
-                      if (transcript.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          transcript,
-                          style: TextStyle(
-                            color: c.textPrimary,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w500,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
     );
   }
 }

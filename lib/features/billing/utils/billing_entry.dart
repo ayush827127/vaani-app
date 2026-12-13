@@ -9,7 +9,7 @@ import '../providers/billing_providers.dart';
 
 /// Shared entry points so every "New Bill" / "Speak Bill" control (Home
 /// buttons, the bottom-bar Speak button) behaves identically: same
-/// subscription gate, same navigation, same existing voice sheet.
+/// subscription gate and current-bill routing.
 /// No billing logic lives here.
 bool isBillingEnabled(WidgetRef ref) =>
     ref.read(subscriptionProvider.notifier).isModuleEnabled('billing');
@@ -33,7 +33,17 @@ void openNewBill(BuildContext context, WidgetRef ref) {
   context.push('/billing');
 }
 
-/// Opens review for a finalized hold on the current or newly opened bill.
+/// A tap opens the bill without requesting capture or parsing.
+void openBillFromVoiceTap(BuildContext context, WidgetRef ref) {
+  final router = GoRouter.of(context);
+  if (router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation ==
+      '/billing') {
+    return;
+  }
+  openNewBill(context, ref);
+}
+
+/// Sends a finalized hold to the current or newly opened bill.
 void openVoiceBilling(BuildContext context, WidgetRef ref, {
   required String transcript,
   VoiceTrace? trace,
@@ -44,7 +54,7 @@ void openVoiceBilling(BuildContext context, WidgetRef ref, {
     return;
   }
   final request = VoiceBillingEntry(transcript, trace: trace);
-  trace?.event('review_route_requested');
+  trace?.event('voice_bill_requested');
   final router = GoRouter.of(context);
   if (router.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation == '/billing') {
     ref.read(voiceTriggerProvider.notifier).state = request;

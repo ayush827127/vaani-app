@@ -7,6 +7,7 @@ import '../../core/theme/app_colors.dart';
 import '../../features/printer/providers/printer_provider.dart';
 import '../../l10n/l10n_extensions.dart';
 import '../../features/billing/widgets/push_to_talk.dart';
+import '../../features/billing/widgets/voice_activity_overlay.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   final Widget child;
@@ -65,7 +66,10 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
 
     return Scaffold(
-      body: widget.child,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [widget.child, const VoiceActivityOverlay()],
+      ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: navBg,

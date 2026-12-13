@@ -2306,7 +2306,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceReviewTitle => 'Review voice command';
 
   @override
-  String get voiceListeningNow => 'Listening… speak now';
+  String get voiceListeningNow => 'Listening...';
 
   @override
   String get voiceProcessing => 'Understanding your request…';

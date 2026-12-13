@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/money.dart';
+import '../../../shared/models/cart_item.dart';
 import '../../../l10n/l10n_extensions.dart';
 import '../services/voice_action_parser.dart';
 
@@ -386,4 +387,27 @@ class _VoiceSheetViewState extends State<VoiceSheetView> {
     setState(() => _editing = false);
     widget.onTranscriptCorrected?.call(text);
   }
+}
+
+/// Reserve review for uncertain results and commands that take items out of the bill.
+bool voiceRequiresConfirmation(List<VoiceAction> actions, List<CartItem> cart) {
+  final quantities = {for (final line in cart) line.item.id: line.quantity};
+  for (final action in actions) {
+    switch (action) {
+      case RemoveItemAction() || ClearCartAction() || DecreaseQuantityAction() ||
+          UnknownItemAction() || UnknownAction() || CustomerNotFoundAction():
+        return true;
+      case SetQuantityAction():
+        if (action.inventoryWarning || action.quantity < (quantities[action.itemId] ?? 0)) {
+          return true;
+        }
+        quantities[action.itemId] = action.quantity;
+      case IncreaseQuantityAction():
+        quantities.update(action.itemId, (quantity) => quantity + action.delta,
+            ifAbsent: () => action.delta);
+      default:
+        break;
+    }
+  }
+  return false;
 }

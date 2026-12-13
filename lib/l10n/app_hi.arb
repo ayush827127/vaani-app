@@ -747,7 +747,7 @@
   "voiceAccessibleFinish": "रिकॉर्डिंग खत्म करें और समीक्षा करें",
   "voiceAccessibleCancel": "रिकॉर्डिंग रद्द करें",
   "voiceReviewTitle": "वॉइस कमांड की समीक्षा करें",
-  "voiceListeningNow": "सुन रहे हैं… अब बोलिए",
+  "voiceListeningNow": "सुन रहे हैं…",
   "voiceProcessing": "आपकी बात समझ रहे हैं…",
   "voiceHeardLabel": "मैंने यह सुना",
   "voiceEditAction": "बदलें",

@@ -4283,7 +4283,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceListeningNow.
   ///
   /// In en, this message translates to:
-  /// **'Listening… speak now'**
+  /// **'Listening...'**
   String get voiceListeningNow;
 
   /// No description provided for @voiceProcessing.

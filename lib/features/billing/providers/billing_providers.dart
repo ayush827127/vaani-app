@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/services/voice_trace.dart';
 
@@ -10,10 +12,20 @@ class VoiceBillingEntry {
 
 final voiceTriggerProvider = StateProvider<VoiceBillingEntry?>((ref) => null);
 
-final pttRecordingProvider = StateProvider<bool>((ref) => false);
+enum VoiceActivityPhase { listening, finalizing, processing }
 
-// Live partial transcript while PTT recording; updated on every STT partial result.
-final pttPartialTranscriptProvider = StateProvider<String>((ref) => '');
+class VoiceActivity {
+  const VoiceActivity(this.phase, this.transcript, {this.anchor});
+
+  final VoiceActivityPhase phase;
+  final String transcript;
+  final Rect? anchor;
+}
+
+final voiceActivityProvider = StateProvider<VoiceActivity?>((ref) => null);
+final pttRecordingProvider = Provider<bool>((ref) =>
+    ref.watch(voiceActivityProvider.select((value) => value?.phase)) ==
+    VoiceActivityPhase.listening);
 
 // True once any voice action (PTT, the voice sheet, or Voice Billing) has
 // actually modified the current cart. Reset automatically whenever the cart

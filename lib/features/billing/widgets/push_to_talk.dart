@@ -42,7 +42,29 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
   bool _released = false;
   bool _accessible = false;
 
-  void _hint() => _showMessage(context.l10n.voiceHoldHint);
+  String _partial = '';
+  Rect? _anchor;
+  VoiceActivity? _ownedActivity;
+  StateController<VoiceActivity?>? _activityController;
+
+  void _showActivity(VoiceActivityPhase phase, String transcript) {
+    final activity = VoiceActivity(phase, transcript, anchor: _anchor);
+    _ownedActivity = activity;
+    final controller = ref.read(voiceActivityProvider.notifier);
+    _activityController = controller;
+    controller.state = activity;
+  }
+
+  void _clearActivity() {
+    if (identical(ref.read(voiceActivityProvider), _ownedActivity)) {
+      ref.read(voiceActivityProvider.notifier).state = null;
+    }
+    _ownedActivity = null;
+  }
+
+  void _tap() {
+    if (widget.createCapture == null) openBillFromVoiceTap(context, ref);
+  }
 
   void _pointerDown(PointerDownEvent event) {
     if (_pointer != null) return;
@@ -57,7 +79,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
   }
 
   Future<void> _hold(VoiceTrace trace, {required bool accessible}) async {
-    if (_capture != null) {
+    if (_capture != null || ref.read(voiceActivityProvider) != null) {
       trace.event('capture_busy');
       return;
     }
@@ -66,9 +88,15 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
       return;
     }
     _released = false;
+    _partial = '';
+    final box = context.findRenderObject();
+    _anchor = widget.control == 'footer' || box is! RenderBox
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
     void onWords(String words) {
       if (mounted && !_released) {
-        ref.read(pttPartialTranscriptProvider.notifier).state = words;
+        _partial = words;
+        _showActivity(VoiceActivityPhase.listening, words);
       }
     }
 
@@ -80,7 +108,9 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
             trace: trace,
             onWords: onWords,
             onEnded: () {
-              if (mounted && !_released && _capture != null) _resetDisplay();
+              if (mounted && !_released && _capture != null) {
+                widget.onRecordingChanged?.call(false);
+              }
             },
             localeId: Localizations.localeOf(context).languageCode == 'hi'
                 ? 'hi_IN'
@@ -92,7 +122,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     }
     _capture = capture;
     setState(() => _accessible = accessible);
-    onWords('');
+    _showActivity(VoiceActivityPhase.listening, '');
     var ready = false;
     try {
       ready = await capture.start();
@@ -106,7 +136,6 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
       return;
     }
     if (capture.hasEnded) return;
-    ref.read(pttRecordingProvider.notifier).state = true;
     widget.onRecordingChanged?.call(true);
     trace.event('recording_indicator_on');
     HapticFeedback.mediumImpact();
@@ -117,12 +146,14 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     if (capture == null || _released) return;
     capture.trace?.event(_accessible ? 'accessible_finish' : 'hold_released');
     _released = true;
-    _resetDisplay();
+    widget.onRecordingChanged?.call(false);
+    _showActivity(VoiceActivityPhase.finalizing, _partial);
     final transcript = await capture.finish();
     if (!mounted || _capture != capture) return;
     _capture = null;
     setState(() => _accessible = false);
     if (transcript.isEmpty) {
+      _clearActivity();
       final error = capture.nativeError;
       if (error == 'error_network' || error == 'error_network_timeout') {
         _showMessage(context.l10n.voiceOfflineTitle);
@@ -134,16 +165,17 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
         _showMessage(context.l10n.voiceMicUnavailableBody);
       }
     } else if (widget.onFinished case final callback?) {
+      _clearActivity();
       callback(transcript);
+    } else if (!isBillingEnabled(ref)) {
+      _clearActivity();
+      showBillingUpgradeMessage(context);
     } else {
+      if (widget.control == 'home') _anchor = null;
+      _showActivity(VoiceActivityPhase.processing, transcript);
       openVoiceBilling(context, ref, transcript: transcript, trace: capture.trace);
+      _ownedActivity = null;
     }
-  }
-
-  void _resetDisplay() {
-    ref.read(pttRecordingProvider.notifier).state = false;
-    ref.read(pttPartialTranscriptProvider.notifier).state = '';
-    widget.onRecordingChanged?.call(false);
   }
 
   Future<void> _cancel() async {
@@ -152,7 +184,8 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     _capture = null;
     _released = true;
     setState(() => _accessible = false);
-    _resetDisplay();
+    _clearActivity();
+    widget.onRecordingChanged?.call(false);
     await capture.cancel();
   }
 
@@ -165,6 +198,15 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
   @override
   void dispose() {
     _capture?.cancel();
+    final activity = _ownedActivity;
+    final controller = _activityController;
+    if (activity != null && controller != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (controller.mounted && identical(controller.state, activity)) {
+          controller.state = null;
+        }
+      });
+    }
     super.dispose();
   }
 
@@ -176,7 +218,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
       label: widget.label,
       hint: l10n.voiceHoldHint,
       excludeSemantics: true,
-      onTap: _hint,
+      onTap: _tap,
       customSemanticsActions: {
         if (_accessible) ...{
           CustomSemanticsAction(label: l10n.voiceAccessibleFinish): _release,
@@ -197,7 +239,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTap: _hint,
+          onTap: _tap,
           onLongPressStart: (_) {
             final trace = _pointerTrace ?? VoiceTrace(widget.control);
             trace.event('hold_recognized');
