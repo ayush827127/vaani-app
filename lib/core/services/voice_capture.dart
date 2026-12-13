@@ -37,11 +37,16 @@ class VoiceCapture {
   bool _ended = false;
   bool _closed = false;
 
+  bool didStartListening = false;
+
   bool get hasEnded => _ended;
 
   bool get canStartListening => _acceptsResults && !_released;
 
-  Future<bool> start() => _starting = _start(this);
+  Future<bool> start() => _starting = _start(this).then((started) {
+    didStartListening = started;
+    return started;
+  });
 
   void result(String words, {required bool isFinal}) {
     if (!_acceptsResults || _final.isCompleted) {

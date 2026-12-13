@@ -121,7 +121,6 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     }
     _capture = capture;
     setState(() => _accessible = accessible);
-    _showActivity(VoiceActivityPhase.listening, '');
     var ready = false;
     try {
       ready = await capture.start();
@@ -135,6 +134,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
       return;
     }
     if (capture.hasEnded) return;
+    _showActivity(VoiceActivityPhase.listening, _partial);
     widget.onRecordingChanged?.call(true);
     trace.event('recording_indicator_on');
     HapticFeedback.mediumImpact();
@@ -146,7 +146,9 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     capture.trace?.event(_accessible ? 'accessible_finish' : 'hold_released');
     _released = true;
     widget.onRecordingChanged?.call(false);
-    _showActivity(VoiceActivityPhase.finalizing, _partial);
+    if (capture.didStartListening || _partial.isNotEmpty) {
+      _showActivity(VoiceActivityPhase.finalizing, _partial);
+    }
     final finalized = await capture.finish();
     if (!mounted || _capture != capture) return;
     _capture = null;
@@ -154,6 +156,7 @@ class _PushToTalkState extends ConsumerState<PushToTalk> {
     final transcript = finalized.isEmpty ? capture.recoverableTranscript : finalized;
     if (transcript.isEmpty) {
       _clearActivity();
+      if (!capture.didStartListening) return;
       final error = capture.nativeError;
       if (error == 'error_network' || error == 'error_network_timeout') {
         _showMessage(context.l10n.voiceOfflineTitle);

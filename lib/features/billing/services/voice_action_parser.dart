@@ -331,7 +331,7 @@ class VoiceActionParser {
         continue;
       }
       actions.add(action);
-      if (!_isCertainProductAction(action, value, context.items)) {
+      if (!_isCertainProductAction(action, value, context)) {
         requiresConfirmation = true;
       }
     }
@@ -556,6 +556,7 @@ DISCOUNT / TAX EXAMPLES:
 "18% GST add karo"        → [{"action":"tax","tax_type":"percent","value":18}]
 "20 rupay tax"            → [{"action":"tax","tax_type":"flat","value":20}]
 
+For an increase referring to that product without a name, use its exact catalogue name only if CURRENT CART contains exactly one item. If the reference is ambiguous, return an unknown action.
 IMPORTANT: Item field must contain the EXACT name from the catalog above (copy verbatim). Do NOT invent item names.
 
 Return ONLY a JSON array, no markdown, no backticks, no explanation:
@@ -563,7 +564,7 @@ Return ONLY a JSON array, no markdown, no backticks, no explanation:
   }
 
   bool _isCertainProductAction(
-    VoiceAction action, Map<String, dynamic> raw, List<Item> items,
+    VoiceAction action, Map<String, dynamic> raw, BillingContext context,
   ) {
     final itemId = switch (action) {
       SetQuantityAction(:final itemId) ||
@@ -586,10 +587,22 @@ Return ONLY a JSON array, no markdown, no backticks, no explanation:
       }
     }
     final name = (raw['item'] ?? '').toString().trim().toLowerCase();
-    final exact = items.where((item) =>
+    if (name.isEmpty) return false;
+    final exact = context.items.where((item) =>
         item.name.trim().toLowerCase() == name ||
         item.aliases.any((alias) => alias.trim().toLowerCase() == name));
-    return exact.length == 1 && exact.single.id == itemId;
+    if (exact.isNotEmpty) return exact.length == 1 && exact.single.id == itemId;
+    if (action is! IncreaseQuantityAction ||
+        !context.cartItems.any((line) => line.item.id == itemId)) {
+      return false;
+    }
+    final matches = context.items.where((item) =>
+        [item.name, ...item.aliases].any((alias) {
+          final normalized = alias.toLowerCase().trim();
+          return normalized.isNotEmpty &&
+              (normalized.contains(name) || name.contains(normalized));
+        }));
+    return matches.length == 1 && matches.single.id == itemId;
   }
 
   Item? _findItem(String name, List<Item> items) {

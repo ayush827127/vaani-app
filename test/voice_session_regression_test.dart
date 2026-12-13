@@ -185,7 +185,7 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
   });
 
-  testWidgets('clear voice item command applies automatically and removal waits for confirmation',
+  testWidgets('clear voice commands apply and uncertain or destructive commands show no modal',
       (tester) async {
     dotenv.testLoad(fileInput: 'BACKEND_API_BASE_URL=');
     SharedPreferences.setMockInitialValues({'shop_id': 1});
@@ -208,9 +208,11 @@ void main() {
     final parser = VoiceActionParser('http://localhost', 'synthetic', client: MockClient((_) {
       requests++;
       if (requests == 1) return response.future;
-      final actions = requests == 2
-          ? '[{"action":"set_quantity","item":"Green Laser","quantity":3}]'
-          : '[{"action":"remove_item","item":"Green Laser Light"}]';
+      final actions = switch (requests) {
+        2 => '[{"action":"set_quantity","item":"Green Laser","quantity":3}]',
+        3 => '[{"action":"increase_quantity","item":"Green Laser","quantity":1}]',
+        _ => '[{"action":"remove_item","item":"Green Laser Light"}]',
+      };
       return Future.value(http.Response(jsonEncode({'data': {'text': actions}}), 200));
     }));
     final scope = ProviderContainer();
@@ -242,18 +244,44 @@ void main() {
     submit('Three green laser');
     await tester.pumpAndSettle();
     expect(scope.read(cartProvider).single.quantity, 2);
-    expect(find.byType(VoiceSheetView), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
+    expect(find.byType(VoiceSheetView), findsNothing);
+    submit('Increase green laser by one');
     await tester.pumpAndSettle();
-    expect(scope.read(cartProvider).single.quantity, 2);
+    expect(scope.read(cartProvider).single.quantity, 3);
+    expect(find.byType(VoiceSheetView), findsNothing);
     submit('Remove the green laser light');
     await tester.pumpAndSettle();
-    expect(scope.read(cartProvider).single.quantity, 2);
-    expect(find.byType(VoiceSheetView), findsOneWidget);
-    await tester.tap(find.text('Apply 1 change(s)'));
+    expect(scope.read(cartProvider).single.quantity, 3);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(requests, 4);
+  });
+
+  testWidgets('release while mic startup awaits permission shows no no-speech alert', (tester) async {
+    final speech = _Speech();
+    final submitted = <String>[];
+    final scope = ProviderContainer();
+    addTearDown(scope.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: scope,
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(body: PushToTalk(
+          label: 'Speak', control: 'test', createCapture: speech.capture,
+          onFinished: submitted.add,
+          child: const SizedBox(width: 56, height: 56, child: Text('Speak')),
+        )),
+      ),
+    ));
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Speak')));
+    await tester.pump(const Duration(milliseconds: 510));
+    expect(scope.read(voiceActivityProvider), isNull);
+    await gesture.up();
+    speech.ready.complete();
     await tester.pumpAndSettle();
-    expect(scope.read(cartProvider), isEmpty);
-    expect(requests, 3);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(submitted, isEmpty);
+    expect(speech.starts, 0);
   });
 
   testWidgets('accessibility actions start, finish and cancel without an ordinary tap',
