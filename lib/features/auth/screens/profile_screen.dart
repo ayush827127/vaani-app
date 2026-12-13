@@ -24,6 +24,7 @@ import '../../subscription/providers/subscription_provider.dart';
 import '../../subscription/repositories/subscription_repository.dart';
 import '../../sync/repositories/data_sync_repository.dart';
 import '../../sync/repositories/record_sync_state_repository.dart';
+import '../../sync/sync_events.dart';
 import '../../../l10n/l10n_extensions.dart';
 
 const _kNotifKey = 'notif_enabled';
@@ -41,7 +42,11 @@ class ProfileScreen extends ConsumerStatefulWidget {
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
 }
 
-class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+class _ProfileScreenState extends ConsumerState<ProfileScreen>
+    with SyncRefreshMixin<ProfileScreen> {
+  @override
+  void onSyncedDataChanged() => _loadSyncStatus();
+
   Shop? _shop;
   bool _loading = true;
 
@@ -551,10 +556,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         subtitle: _syncSubtitle(),
                         onTap: _syncingData ? () {} : _syncDataNow,
                       ),
-                      _SettingsTile(
+                      if (_syncConflicts > 0)
+                        _SettingsTile(
                           icon: Icons.warning_amber_rounded,
                           title: l10n.syncIssuesTitle,
-                          subtitle: _syncConflicts > 0 ? l10n.syncIssueCount(_syncConflicts) : l10n.syncNoIssues,
+                          subtitle: l10n.syncIssueCount(_syncConflicts),
                           color: AppColors.warning,
                           onTap: () async {
                             await context.push('/profile/sync-issues');

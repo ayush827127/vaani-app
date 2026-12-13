@@ -34,6 +34,7 @@ import '../../features/members/screens/join_business_screen.dart';
 import '../../features/members/screens/select_business_screen.dart';
 import '../../features/members/models/membership.dart';
 import '../../features/subscription/repositories/subscription_repository.dart';
+import '../../features/subscription/models/subscription_status.dart';
 import '../../shared/widgets/main_shell.dart';
 import '../di/injector.dart';
 import '../utils/constants.dart';
@@ -46,11 +47,8 @@ final _shellKey = GlobalKey<NavigatorState>();
 // which each have a second top-level entry route below). Keyed by the route
 // prefix that module owns; a sub-route inherits its parent's gate (e.g.
 // '/inventory/item/42' is gated by 'inventory' via the '/inventory' entry).
-// Every module here is in every plan today (only reports/ai_manager
-// currently differ — see PLAN_MODULES), so this doesn't restrict anyone
-// right now; it's what makes a future plan change or a per-shop
-// ShopModuleOverride revocation actually take effect everywhere, not just
-// wherever someone remembered to add a check.
+// Reports and AI Manager are premium by default. The server's module list
+// also reflects per-shop grants and revocations.
 const _gatedRoutePrefixes = <String, String>{
   '/billing': 'billing',
   '/bills': 'billing',
@@ -89,11 +87,9 @@ GoRouter createRouter() => GoRouter(
         final moduleKey = moduleForGatedLocation(state.matchedLocation);
         if (moduleKey == null) return null;
         final status = await getIt<SubscriptionRepository>().getCachedStatus();
-        // No cached status yet (brand-new install, never checked in) —
-        // fail open, the same rule SubscriptionNotifier.isModuleEnabled
-        // uses for the exact same reason.
-        if (status == null) return null;
-        return status.isModuleEnabled(moduleKey) ? null : '/home';
+        return SubscriptionStatus.allowsModule(status, moduleKey)
+            ? null
+            : '/home';
       },
       routes: [
         GoRoute(

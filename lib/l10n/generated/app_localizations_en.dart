@@ -321,7 +321,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inAdvanceLabel => 'In Advance';
 
   @override
-  String get upgradeToProTitle => 'Upgrade to VAANI Pro';
+  String get upgradeToProTitle => 'Upgrade to Vaani Pro';
 
   @override
   String get upgradeToProSubtitle =>
@@ -329,6 +329,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get viewPlansLabel => 'View Plans';
+
+  @override
+  String get homeViewBenefits => 'View Benefits';
+
+  @override
+  String get homeUpgradeNow => 'Upgrade Now';
+
+  @override
+  String get homeRenewPlan => 'Renew Plan';
+
+  @override
+  String get homePlanEndingSoon => 'Subscription ending soon';
+
+  @override
+  String get homePlanExpired => 'Subscription expired';
+
+  @override
+  String homePlanTimeRemaining(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days remaining',
+      one: '1 day remaining',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get noRecentActivityYet => 'No recent activity yet';
@@ -1933,6 +1959,17 @@ class AppLocalizationsEn extends AppLocalizations {
       locale: localeName,
       other: '$count items',
       one: '$count item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String unitCountLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count units',
+      one: '1 unit',
     );
     return '$_temp0';
   }

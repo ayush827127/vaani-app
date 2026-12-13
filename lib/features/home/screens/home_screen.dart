@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../core/utils/money.dart';
 import '../../../core/utils/constants.dart';
 import '../../../core/di/injector.dart';
 import '../../../shared/widgets/shop_logo_image.dart';
@@ -16,12 +17,10 @@ import '../../customers/customer_ledger.dart';
 import '../../billing/repositories/invoice_repository.dart';
 import '../../billing/repositories/payment_transaction_repository.dart';
 import '../../auth/repositories/shop_repository.dart';
+import '../../subscription/models/subscription_status.dart';
 import '../../subscription/providers/subscription_provider.dart';
 import '../../billing/screens/bill_status_chip.dart';
 import '../../../l10n/l10n_extensions.dart';
-import '../../billing/utils/billing_entry.dart';
-import '../../billing/providers/billing_providers.dart';
-import '../../billing/widgets/push_to_talk.dart';
 import '../../../shared/models/invoice.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -47,7 +46,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
   int _todayBills = 0;
   double _todayCollections = 0;
   int _lowStockCount = 0;
-  LedgerSummary _ledgerSummary = const LedgerSummary(totalDue: 0, dueCount: 0, totalAdvance: 0, advanceCount: 0);
+  LedgerSummary _ledgerSummary =
+      const LedgerSummary(totalDue: 0, dueCount: 0, totalAdvance: 0, advanceCount: 0);
   List<_ActivityEntry> _recentActivity = [];
   List<Invoice> _recentBills = [];
 
@@ -86,7 +86,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
     // standalone ledger movements that aren't just a bill's own payment
     // (see getRecentByShop's doc comment for why 'bill_payment' is left
     // out: it would just duplicate the bill's own "Bill created" entry).
-    final customersById = {for (final c in customers) if (c.id != null) c.id!: c};
+    final customersById = {
+      for (final c in customers)
+        if (c.id != null) c.id!: c
+    };
     final recentInvoices = await invoiceRepo.getInvoicesByShopWithItemCounts(_shopId, limit: 5);
     final recentTxns = await paymentRepo.getRecentByShop(
       _shopId,
@@ -128,10 +131,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
       _ledgerSummary = ledger;
       // Bills now have their own tappable list above, so the activity feed
       // keeps only ledger movements (collections, advances, credit, refunds).
-      _recentActivity = activity
-          .where((a) => a.type != _ActivityType.billCreated)
-          .take(4)
-          .toList();
+      _recentActivity = activity.where((a) => a.type != _ActivityType.billCreated).take(4).toList();
       _recentBills = recentInvoices.take(3).toList();
       _isLoading = false;
     });
@@ -139,8 +139,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
 
   double get _growthPercent {
     if (_yesterdaySummary == null || _yesterdaySummary!.totalSales == 0) return 0;
-    return ((_todaySummary!.totalSales - _yesterdaySummary!.totalSales) /
-            _yesterdaySummary!.totalSales) *
+    return ((_todaySummary!.totalSales - _yesterdaySummary!.totalSales) / _yesterdaySummary!.totalSales) *
         100;
   }
 
@@ -151,11 +150,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
         body: Center(child: CircularProgressIndicator(color: Theme.of(context).colorScheme.primary)),
       );
     }
-    // Free/Basic plan (or not yet fetched) → worth showing the upgrade
-    // prompt; already on a paid plan → skip it entirely rather than
-    // promoting an upgrade the shop already has.
-    final planName = ref.watch(subscriptionProvider)?.effectivePlanName;
-    final showUpgradeCard = planName == null || planName == 'Basic';
+    final plansCard = _buildPlansCard(ref.watch(subscriptionProvider));
 
     return Scaffold(
       body: SafeArea(
@@ -165,30 +160,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
             slivers: [
               SliverToBoxAdapter(child: _buildHeader()),
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
-                    const SizedBox(height: 12),
-                    _buildPrimaryActions(),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 9),
                     _buildSalesCard(),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 9),
                     _buildMetricsRow(),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 9),
                     _buildMoneyAtGlance(),
-                    if (showUpgradeCard) ...[
-                      const SizedBox(height: 12),
-                      _buildPlansCard(),
+                    if (plansCard != null) ...[
+                      const SizedBox(height: 9),
+                      plansCard,
                     ],
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 9),
                     _buildQuickActions(),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 9),
                     _buildRecentBills(),
                     if (_recentActivity.isNotEmpty) ...[
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 9),
                       _buildRecentActivity(),
                     ],
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 12),
                   ]),
                 ),
               ),
@@ -206,13 +199,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
     final l10n = context.l10n;
     final initial = _ownerName.isNotEmpty ? _ownerName[0].toUpperCase() : 'U';
 
+    void openProfile() => context.push('/profile').then((_) => _loadData());
+
     Widget avatar(double size) => Container(
           width: size,
           height: size,
           decoration: BoxDecoration(
             color: c.brand.withValues(alpha: 0.15),
             shape: BoxShape.circle,
-            border: Border.all(color: c.brand, width: 1.5),
           ),
           child: ClipOval(
             child: resolveShopLogoImage(
@@ -225,14 +219,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
                   ),
                 ) ??
                 Center(
-                    child: Text(initial,
-                        style: TextStyle(fontSize: size * 0.42, fontWeight: FontWeight.bold, color: c.brand)),
-                  ),
+                  child: Text(initial,
+                      style: TextStyle(fontSize: size * 0.42, fontWeight: FontWeight.bold, color: c.brand)),
+                ),
           ),
         );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+      padding: const EdgeInsets.fromLTRB(14, 7, 14, 0),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -246,7 +240,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
                   _shopName.isNotEmpty ? _shopName : l10n.myShopFallback,
                   style: TextStyle(
                     fontFamily: 'Poppins',
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
                     color: c.textPrimary,
                   ),
@@ -270,9 +264,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: Icon(Icons.notifications_outlined, color: c.textSecondary),
                 onPressed: () => context.push('/notifications'),
-                tooltip: _lowStockCount > 0
-                    ? l10n.lowStockBadge('$_lowStockCount')
-                    : l10n.notificationsTooltip,
+                tooltip:
+                    _lowStockCount > 0 ? l10n.lowStockBadge('$_lowStockCount') : l10n.notificationsTooltip,
               ),
               if (_lowStockCount > 0)
                 Positioned(
@@ -292,224 +285,106 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
                 ),
             ],
           ),
-          // Avatar → Profile & settings (Help & Support and Logout live there).
           Semantics(
-            button: true,
             label: l10n.openProfileTooltip,
+            button: true,
             excludeSemantics: true,
-            child: InkResponse(
-              onTap: () => context.push('/profile').then((_) => _loadData()),
-              radius: 28,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                child: Center(child: avatar(40)),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── New Bill / Speak Bill (always visible) ─────────────────────────────────
-
-  Widget _buildPrimaryActions() {
-    final l10n = context.l10n;
-    return Row(
-      children: [
-        Expanded(
-          child: FilledButton.icon(
-            onPressed: () => openNewBill(context, ref),
-            icon: const Icon(Icons.add_rounded),
-            label: Text(l10n.newBill, maxLines: 2, textAlign: TextAlign.center),
-            style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 52),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: PushToTalk(
-            label: l10n.speakBillAction,
-            control: 'home',
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 52),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: BoxDecoration(
-                border: Border.all(color: context.colors.brand, width: 1.5),
-                borderRadius: BorderRadius.circular(14),
+            onTap: openProfile,
+            child: TextButton(
+              onPressed: openProfile,
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                foregroundColor: c.textPrimary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(ref.watch(pttRecordingProvider) ? Icons.graphic_eq_rounded : Icons.mic_rounded,
-                      color: context.colors.brand),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(l10n.speakBillAction, textAlign: TextAlign.center,
-                      style: TextStyle(color: context.colors.brand, fontSize: 15, fontWeight: FontWeight.w700))),
+                  avatar(40),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.keyboard_arrow_down_rounded, size: 16),
                 ],
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
-
-  // ── Today's Sales Card ────────────────────────────────────────────────────
 
   Widget _buildSalesCard() {
     final l10n = context.l10n;
     final growth = _growthPercent;
-    final isPositive = growth >= 0;
-    final profit = _todaySummary?.totalProfit ?? 0;
-    final isProfit = profit >= 0;
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.3),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      // The banner artwork (tagline + bill illustration) lives on the right
-      // side of assets/icon/banner.jpeg (baked-in tagline text removed; the
-      // localized tagline is rendered in code instead). The scrim and
-      // all coded content are confined to the left ~55% so nothing coded
-      // ever sits on top of that artwork.
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
+    final positive = growth >= 0;
+    final growthColor = positive ? AppColors.successLight : AppColors.errorLight;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        color: const Color(0xFF542BF1),
+        constraints: const BoxConstraints(minHeight: 144),
         child: Stack(
+          alignment: AlignmentDirectional.centerStart,
           children: [
             Positioned.fill(
-              child: Image.asset('assets/icon/banner.jpeg', fit: BoxFit.cover),
+              child: Image.asset(
+                'assets/icon/banner.jpeg',
+                alignment: AlignmentDirectional.centerEnd,
+                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+              ),
             ),
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
                     colors: [
-                      AppColors.primary.withValues(alpha: 0.82),
-                      AppColors.primary.withValues(alpha: 0.45),
-                      AppColors.primary.withValues(alpha: 0.0),
+                      const Color(0xFF38208C),
+                      const Color(0xFF38208C).withValues(alpha: 0.82),
+                      const Color(0xFF38208C).withValues(alpha: 0),
                     ],
-                    stops: const [0.0, 0.32, 0.52],
+                    stops: const [0, 0.66, 0.78],
                   ),
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-              // The coded text sits in the left ~56% beside fixed artwork, so
-              // it is scaled up to 1.3x only (UX-046); the rest of the screen
-              // follows the system font scale up to 2.0x.
-              child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: 1.3,
-                child: Align(
-                alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.fromLTRB(14, 11, 10, 11),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
                 child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: 0.56,
+                  widthFactor: 0.69,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(l10n.homeHeroTagline,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontStyle: FontStyle.italic,
-                              fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      // Today's Sales leads, largest and boldest — the one
-                      // figure a shopkeeper glances at first.
-                      Text(l10n.todaysSales,
-                          style: const TextStyle(color: Colors.white, fontSize: 12)),
-                      const SizedBox(height: 4),
-                      Text(
-                        AppFormatters.formatCurrency(_todaySummary?.totalSales ?? 0),
-                        style: const TextStyle(
-                            fontFamily: 'Poppins',
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                              color: Colors.white, fontSize: 11, fontStyle: FontStyle.italic)),
                       const SizedBox(height: 3),
-                      // Growth-vs-yesterday sits directly under Sales, on one
-                      // line, since it's a qualifier on that figure — not a
-                      // separate metric competing for attention.
-                      Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(
-                          isPositive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
-                          size: 12,
-                          color: isPositive ? AppColors.successLight : AppColors.errorLight,
-                        ),
-                        const SizedBox(width: 3),
-                        Flexible(
-                            child: Text(
-                          '${AppFormatters.formatGrowth(growth)} ${l10n.fromYesterday}',
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: isPositive ? AppColors.successLight : AppColors.errorLight,
-                              fontWeight: FontWeight.w600),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        )),
-                      ]),
-                      const SizedBox(height: 12),
-                      // Today's Profit — a clearly secondary, smaller block
-                      // beneath Sales, same figure the Metrics Row below
-                      // shows as a small tile, surfaced here too since this
-                      // banner is the first thing a shopkeeper sees.
-                      Text(isProfit ? l10n.todaysProfit : l10n.todaysLoss,
-                          style: const TextStyle(color: Colors.white, fontSize: 12)),
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: (isProfit ? AppColors.success : AppColors.error)
-                              .withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isProfit ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
-                              size: 13,
-                              color: isProfit ? AppColors.successLight : AppColors.errorLight,
-                            ),
-                            const SizedBox(width: 3),
-                            Flexible(
+                      Text(l10n.todaysSales, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                      Text(AppFormatters.formatCurrency(_todaySummary?.totalSales ?? 0),
+                          style: const TextStyle(
+                              fontFamily: 'Poppins',
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white)),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Icon(positive ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                              size: 13, color: growthColor),
+                          const SizedBox(width: 4),
+                          Flexible(
                               child: Text(
-                                AppFormatters.formatCurrency(profit.abs()),
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: isProfit ? AppColors.successLight : AppColors.errorLight),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
+                            '${AppFormatters.formatGrowth(growth)} ${l10n.fromYesterday}',
+                            style: TextStyle(fontSize: 11, color: growthColor, fontWeight: FontWeight.w600),
+                          )),
+                        ],
                       ),
                     ],
                   ),
                 ),
-              ),
               ),
             ),
           ],
@@ -518,12 +393,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
     );
   }
 
-  // ── Metrics Row ───────────────────────────────────────────────────────────
-
   Widget _buildMetricsRow() {
     final c = context.colors;
     final l10n = context.l10n;
-    return IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final reportsEnabled = ref.read(subscriptionProvider.notifier).isModuleEnabled('reports');
+    return IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Expanded(
           child: _MetricTile(
               title: l10n.bills,
@@ -531,7 +406,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
               icon: Icons.receipt_rounded,
               color: c.info,
               onTap: () => context.push('/bills'))),
-      const SizedBox(width: 12),
+      const SizedBox(width: 6),
       Expanded(
           child: _MetricTile(
               title: l10n.collectionsLabel,
@@ -539,14 +414,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
               icon: Icons.account_balance_wallet_rounded,
               color: c.success,
               onTap: () => context.push('/customers'))),
-      const SizedBox(width: 12),
+      const SizedBox(width: 6),
       Expanded(
           child: _MetricTile(
               title: l10n.todaysProfit,
               value: AppFormatters.formatCurrencyCompact(_todaySummary?.totalProfit ?? 0),
               icon: Icons.trending_up_rounded,
               color: c.warning,
-              onTap: () => context.push('/reports'))),
+              locked: !reportsEnabled,
+              onTap: reportsEnabled
+                  ? () => context.push('/reports')
+                  : () => _showUpgradeMessage(l10n.reports))),
     ]));
   }
 
@@ -559,9 +437,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
     // Net Balance's own color/tag flips with its sign, so it never claims a
     // payable balance is a "Due Amount" (receivable) or vice-versa.
     final netIsReceivable = net >= 0;
+    final settled = Money.toPaise(net) == 0;
     final netColor = netIsReceivable ? c.success : c.warning;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(16),
@@ -570,26 +449,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(l10n.moneyAtGlanceLabel,
-                  style: TextStyle(
-                      fontFamily: 'Poppins', fontSize: 15.5, fontWeight: FontWeight.w600, color: c.textPrimary)),
-              TextButton(
-                onPressed: () => context.push('/customers'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: c.brand),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(l10n.viewLedgerLabel,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward_rounded, size: 14),
-                ]),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
+          _sectionHeading(l10n.moneyAtGlanceLabel, l10n.viewLedgerLabel, '/customers'),
+          const SizedBox(height: 6),
           _stackOrRow(context, [
             _LedgerStat(
                 label: l10n.toCollectLabel,
@@ -603,7 +464,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
                 label: l10n.netBalanceLabel,
                 value: AppFormatters.formatCurrencyCompact(net.abs()),
                 color: netColor,
-                tag: netIsReceivable ? l10n.outstandingLabel : l10n.inAdvanceLabel),
+                tag: settled
+                    ? l10n.ledgerFilterSettled
+                    : netIsReceivable
+                        ? l10n.outstandingLabel
+                        : l10n.inAdvanceLabel),
           ]),
         ],
       ),
@@ -612,52 +477,96 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
 
   // ── Plans / Upgrade ───────────────────────────────────────────────────────
 
-  Widget _buildPlansCard() {
+  Widget? _buildPlansCard(SubscriptionStatus? status) {
+    if (status == null || status.shopStatus == 'SUSPENDED' || status.shopStatus == 'CANCELLED') {
+      return null;
+    }
+
     final c = context.colors;
     final l10n = context.l10n;
+    final now = DateTime.now();
+    final isTrial = status.subscriptionStatus == 'TRIAL';
+    final end = (isTrial ? status.trialEndsAt : null) ?? status.endDate;
+    final expired = status.subscriptionStatus == 'EXPIRED' ||
+        ((isTrial || status.subscriptionStatus == 'ACTIVE') && end != null && !end.isAfter(now));
+    final days =
+        end == null ? null : (end.difference(now).inMicroseconds / Duration.microsecondsPerDay).ceil();
+
+    // These reminder windows only affect what Home displays.
+    const trialReminderDays = 3;
+    const renewalReminderDays = 7;
+    final (title, detail, action) = switch (status) {
+      _ when expired && (isTrial || (status.planName != null && status.planName != 'Basic')) => (
+          l10n.homePlanExpired,
+          null,
+          l10n.homeRenewPlan
+        ),
+      _ when isTrial && days != null && days > 0 => (
+          l10n.planProTrial,
+          l10n.homePlanTimeRemaining(days),
+          days <= trialReminderDays ? l10n.homeUpgradeNow : l10n.homeViewBenefits,
+        ),
+      _
+          when status.subscriptionStatus == 'ACTIVE' &&
+              status.effectivePlanName != null &&
+              !status.isOnBasicPlan &&
+              days != null &&
+              days > 0 &&
+              days <= renewalReminderDays =>
+        (
+          l10n.homePlanEndingSoon,
+          l10n.homePlanTimeRemaining(days),
+          l10n.homeRenewPlan,
+        ),
+      _ when !isTrial && status.isOnBasicPlan => (l10n.upgradeToProTitle, null, l10n.viewPlansLabel),
+      _ => (null, null, null),
+    };
+    if (title == null || action == null) return null;
+
     return InkWell(
       onTap: () => context.push('/profile/subscription'),
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
-          color: AppColors.primaryLight.withValues(alpha: 0.08),
+          color: c.brand.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppColors.primaryLight.withValues(alpha: 0.25)),
+          border: Border.all(color: c.brand.withValues(alpha: 0.25)),
         ),
         child: Row(
           children: [
-            Container(
-              width: 30,
-              height: 30,
-              decoration: BoxDecoration(
-                  color: AppColors.primaryLight.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(9)),
-              child: const Icon(Icons.workspace_premium_rounded, color: AppColors.primaryLight, size: 16),
-            ),
-            const SizedBox(width: 10),
+            Icon(Icons.workspace_premium_rounded, color: c.brand, size: 18),
+            const SizedBox(width: 6),
             Expanded(
-              child: Text(l10n.upgradeToProTitle,
-                  style: TextStyle(color: c.textPrimary, fontSize: 12.5, fontWeight: FontWeight.w700),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: TextStyle(color: c.textPrimary, fontSize: 12, fontWeight: FontWeight.w700)),
+                  if (detail != null) Text(detail, style: TextStyle(color: c.textSecondary, fontSize: 11)),
+                ],
+              ),
             ),
             const SizedBox(width: 6),
-            Text(l10n.viewPlansLabel,
-                style: const TextStyle(color: AppColors.primaryLight, fontSize: 12, fontWeight: FontWeight.w700)),
-            const Icon(Icons.arrow_forward_rounded, size: 14, color: AppColors.primaryLight),
+            Flexible(
+              child: Text(action,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(color: c.brand, fontSize: 12, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(width: 2),
+            Icon(Icons.arrow_forward_rounded, size: 14, color: c.brand),
           ],
         ),
       ),
     );
   }
 
-  // ── Recent Activity ───────────────────────────────────────────────────────
-
   Widget _buildRecentActivity() {
     final c = context.colors;
     final l10n = context.l10n;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(16),
@@ -666,35 +575,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(l10n.recentActivityLabel,
-                  style: TextStyle(
-                      fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.w600, color: c.textPrimary)),
-              TextButton(
-                onPressed: () => context.push('/customers'),
-                style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero, minimumSize: const Size(0, 0), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(l10n.viewAll,
-                      style: const TextStyle(color: AppColors.primaryLight, fontSize: 12, fontWeight: FontWeight.w600)),
-                  const Icon(Icons.arrow_forward_rounded, size: 13, color: AppColors.primaryLight),
-                ]),
-              ),
-            ],
-          ),
+          _sectionHeading(l10n.recentActivityLabel, l10n.viewAll, '/customers'),
           if (_recentActivity.isEmpty) ...[
             const SizedBox(height: 16),
             Center(
               child: Column(children: [
                 Icon(Icons.history_rounded, size: 36, color: c.textSecondary),
-                const SizedBox(height: 8),
-                Text(l10n.noRecentActivityYet,
-                    style: TextStyle(color: c.textSecondary, fontSize: 13)),
+                const SizedBox(height: 6),
+                Text(l10n.noRecentActivityYet, style: TextStyle(color: c.textSecondary, fontSize: 13)),
               ]),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
           ] else
             ...(_recentActivity.asMap().entries.map((entry) => _ActivityTile(
                   entry: entry.value,
@@ -707,8 +598,49 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
-  /// Three side-by-side stats at normal font; stacked at large font so no
-  /// figure is squeezed or broken mid-word (UX-046).
+  Widget _sectionHeading(String title, String action, String route) {
+    final c = context.colors;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(title,
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: c.textPrimary,
+              )),
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              onPressed: () => context.push(route),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsetsDirectional.only(start: 4),
+                foregroundColor: c.brand,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                      child: Text(action,
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700))),
+                  const SizedBox(width: 3),
+                  const Icon(Icons.arrow_forward_rounded, size: 14),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Stack the ledger figures when larger text needs the card width.
   Widget _stackOrRow(BuildContext context, List<Widget> stats) {
     final c = context.colors;
     final large = MediaQuery.textScalerOf(context).scale(10) > 14;
@@ -717,7 +649,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (var i = 0; i < stats.length; i++) ...[
-            if (i > 0) Divider(height: 16, color: c.divider),
+            if (i > 0) Divider(height: 8, color: c.divider),
             stats[i],
           ],
         ],
@@ -726,7 +658,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (var i = 0; i < stats.length; i++) ...[
-          if (i > 0) Container(width: 1, color: c.divider, margin: const EdgeInsets.symmetric(horizontal: 8)),
+          if (i > 0) Container(width: 1, color: c.divider, margin: const EdgeInsets.symmetric(horizontal: 5)),
           Expanded(child: stats[i]),
         ],
       ]),
@@ -739,7 +671,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
     final c = context.colors;
     final l10n = context.l10n;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(16),
@@ -748,24 +680,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(l10n.homeRecentBillsTitle,
-                  style: TextStyle(
-                      fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.w600, color: c.textPrimary)),
-              TextButton(
-                onPressed: () => context.push('/bills'),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48), foregroundColor: c.brand),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(l10n.viewAll, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward_rounded, size: 14),
-                ]),
-              ),
-            ],
-          ),
+          _sectionHeading(l10n.homeRecentBillsTitle, l10n.viewAll, '/bills'),
           if (_recentBills.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -782,7 +697,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
 
   // ── Quick Actions ─────────────────────────────────────────────────────────
   //
-  // New Bill / Speak Bill are the two primary buttons above; Bills, Items and
+  // Bills, Items and
   // Customers are in the bottom bar; Profile is the avatar. What remains here
   // is everything that used to be reachable only via the drawer or the old
   // 6-tile grid: Add Item, Reports and AI Manager.
@@ -817,17 +732,32 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
       children: [
         Text(l10n.quickActions,
             style: TextStyle(
-                fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.w600, color: c.textPrimary)),
-        const SizedBox(height: 10),
+                fontFamily: 'Poppins', fontSize: 14, fontWeight: FontWeight.w600, color: c.textPrimary)),
+        const SizedBox(height: 4),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              gated(moduleKey: 'inventory', icon: Icons.add_box_rounded, label: l10n.addItem, subtitle: l10n.homeQuickAddItemHint, onTap: () => context.push('/inventory/add')),
+              gated(
+                  moduleKey: 'inventory',
+                  icon: Icons.add_box_rounded,
+                  label: l10n.addItem,
+                  subtitle: l10n.homeQuickAddItemHint,
+                  onTap: () => context.push('/inventory/add')),
               const SizedBox(width: 10),
-              gated(moduleKey: 'reports', icon: Icons.bar_chart_rounded, label: l10n.reports, subtitle: l10n.homeQuickReportsHint, onTap: () => context.push('/reports')),
+              gated(
+                  moduleKey: 'reports',
+                  icon: Icons.bar_chart_rounded,
+                  label: l10n.reports,
+                  subtitle: l10n.homeQuickReportsHint,
+                  onTap: () => context.push('/reports')),
               const SizedBox(width: 10),
-              gated(moduleKey: 'ai_manager', icon: Icons.smart_toy_rounded, label: l10n.aiManager, subtitle: l10n.homeQuickAiHint, onTap: () => context.push('/ai-manager')),
+              gated(
+                  moduleKey: 'ai_manager',
+                  icon: Icons.smart_toy_rounded,
+                  label: l10n.aiManager,
+                  subtitle: l10n.homeQuickAiHint,
+                  onTap: () => context.push('/ai-manager')),
             ],
           ),
         ),
@@ -840,10 +770,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
       SnackBar(
         content: Text(context.l10n.upgradeToUnlock(moduleLabel)),
         backgroundColor: context.colors.danger,
+        action: SnackBarAction(
+          label: context.l10n.viewPlansLabel,
+          onPressed: () => context.push('/profile/subscription'),
+        ),
       ),
     );
   }
-
 }
 
 // ── Ledger Stat (Money at a Glance) ─────────────────────────────────────────
@@ -864,7 +797,7 @@ class _LedgerStat extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 10.5, color: c.textSecondary, fontWeight: FontWeight.w600)),
+        Text(label, style: TextStyle(fontSize: 11, color: c.textSecondary, fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
         Text(value,
             style: TextStyle(fontFamily: 'Poppins', fontSize: 15, fontWeight: FontWeight.bold, color: color),
@@ -872,7 +805,7 @@ class _LedgerStat extends StatelessWidget {
             overflow: TextOverflow.ellipsis),
         if (tag != null) ...[
           const SizedBox(height: 2),
-          Text(tag!, style: TextStyle(fontSize: 9.5, color: color, fontWeight: FontWeight.w600)),
+          Text(tag!, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600)),
         ],
       ],
     );
@@ -914,7 +847,7 @@ class _ActivityTile extends StatelessWidget {
     final m = dt.minute.toString().padLeft(2, '0');
     final ampm = dt.hour < 12 ? 'AM' : 'PM';
     if (isToday) return '$todayLabel, $h:$m $ampm';
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return '${months[dt.month - 1]} ${dt.day}, $h:$m $ampm';
   }
 
@@ -951,10 +884,9 @@ class _ActivityTile extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: showDivider
-          ? BoxDecoration(border: Border(top: BorderSide(color: c.divider, width: 1)))
-          : null,
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration:
+          showDivider ? BoxDecoration(border: Border(top: BorderSide(color: c.divider, width: 1))) : null,
       child: Row(children: [
         Container(
           width: 34,
@@ -962,7 +894,7 @@ class _ActivityTile extends StatelessWidget {
           decoration: BoxDecoration(color: color.withValues(alpha: 0.12), shape: BoxShape.circle),
           child: Icon(icon, size: 16, color: color),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 6),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(label,
@@ -996,12 +928,14 @@ class _MetricTile extends StatelessWidget {
   final IconData icon;
   final Color color;
   final VoidCallback? onTap;
+  final bool locked;
   const _MetricTile({
     required this.title,
     required this.value,
     required this.icon,
     required this.color,
     this.onTap,
+    this.locked = false,
   });
 
   @override
@@ -1012,7 +946,7 @@ class _MetricTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       child: Container(
         constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: BorderRadius.circular(14),
@@ -1023,25 +957,27 @@ class _MetricTile extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(icon, size: 17, color: color),
               ),
-              if (onTap != null) Icon(Icons.chevron_right_rounded, size: 16, color: c.textHint),
+              if (onTap != null)
+                Icon(locked ? Icons.lock_rounded : Icons.chevron_right_rounded,
+                    size: 16, color: c.textHint),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(value,
                 maxLines: 1,
                 style: TextStyle(
-                    fontFamily: 'Poppins', fontSize: 18, fontWeight: FontWeight.bold, color: c.textPrimary)),
+                    fontFamily: 'Poppins', fontSize: 16, fontWeight: FontWeight.bold, color: c.textPrimary)),
           ),
           const SizedBox(height: 1),
           Text(title, style: TextStyle(fontSize: 12, color: c.textSecondary)),
@@ -1072,8 +1008,9 @@ class _QuickAction extends StatelessWidget {
     final c = context.colors;
     return Semantics(
       button: true,
-      enabled: enabled,
       label: '$label. $subtitle',
+      hint: enabled ? null : context.l10n.upgradeToUnlock(label),
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -1081,8 +1018,8 @@ class _QuickAction extends StatelessWidget {
         child: Opacity(
           opacity: enabled ? 1.0 : 0.5,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 88),
-            padding: const EdgeInsets.all(12),
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.all(9),
             decoration: BoxDecoration(
               color: c.surface,
               borderRadius: BorderRadius.circular(14),
@@ -1095,8 +1032,8 @@ class _QuickAction extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Container(
-                      width: 32,
-                      height: 32,
+                      width: 28,
+                      height: 28,
                       decoration: BoxDecoration(
                         color: c.surfaceAlt,
                         borderRadius: BorderRadius.circular(9),
@@ -1106,7 +1043,7 @@ class _QuickAction extends StatelessWidget {
                     if (!enabled) Icon(Icons.lock_rounded, size: 16, color: c.textSecondary),
                   ],
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Text(label,
                     style: TextStyle(fontSize: 13, color: c.textPrimary, fontWeight: FontWeight.w700),
                     softWrap: true),
@@ -1140,8 +1077,8 @@ class _RecentBillTile extends StatelessWidget {
     return InkWell(
       onTap: id == null ? null : () => context.push('/bills/$id'),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: showDivider ? BoxDecoration(border: Border(top: BorderSide(color: c.divider))) : null,
         child: Row(
           children: [
@@ -1159,15 +1096,20 @@ class _RecentBillTile extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(AppFormatters.formatCurrency(invoice.grandTotal),
-                    style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 4),
-                BillStatusChip(invoice: invoice),
-              ],
-            )),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    AppFormatters.formatCurrency(invoice.grandTotal),
+                    textAlign: TextAlign.end,
+                    style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 4),
+                  BillStatusChip(invoice: invoice),
+                ],
+              ),
+            ),
           ],
         ),
       ),

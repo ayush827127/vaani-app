@@ -75,21 +75,36 @@ void main() {
     await settleIo(tester);
   }
 
-  testWidgets('quick add saves opening stock through the existing repository',
+  testWidgets('full editor saves an item and its opening stock',
       (tester) async {
     await open(tester, hindi: false);
-    final fields = find.byType(TextFormField);
-    expect(fields, findsNWidgets(3));
-    final save = find.widgetWithText(FilledButton, 'Save Item');
-    await tester.ensureVisible(save);
-    await tester.tap(save);
+    final l10n = AppLocalizations.of(tester.element(find.byType(AddItemScreen)));
+
+    Finder input(String label) => find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == label,
+    );
+    Future<void> fill(String label, String value) async {
+      final field = input(label);
+      await tester.ensureVisible(field);
+      await tester.enterText(field, value);
+      tester.testTextInput.hide();
+      await tester.pump();
+    }
+
+    final next = find.widgetWithText(ElevatedButton, l10n.continueLabel);
+    expect(find.text(l10n.priceInformationLabel), findsOneWidget);
+    expect(find.widgetWithText(TextButton, l10n.moreOptionsLabel), findsNothing);
+    await tester.tap(next);
     await tester.pump();
-    expect(find.text('Item name is required.'), findsOneWidget);
-    await tester.enterText(fields.at(0), 'Synthetic Tea');
-    await tester.enterText(fields.at(1), '30');
-    await tester.enterText(fields.at(2), '12');
-    await tester.ensureVisible(save);
-    await tester.tap(save);
+    expect(find.text(l10n.itemNameRequiredError), findsOneWidget);
+    await fill(l10n.itemName, 'Synthetic Tea');
+    await fill(l10n.sellingPriceCurrency, '30');
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    await fill(l10n.initialStockLabel, '12');
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ElevatedButton, l10n.saveItem));
     await settleIo(tester);
     final saved = (await tester.runAsync(() => items.getAllItems(1)))!.single;
     expect(saved.name, 'Synthetic Tea');
@@ -98,19 +113,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Hindi quick add renders at 2x and keeps the full editor',
+  testWidgets('Hindi full editor opens directly at 2x in dark theme',
       (tester) async {
     await open(tester, hindi: true);
-    final l10n =
-        AppLocalizations.of(tester.element(find.byType(AddItemScreen)));
+    final l10n = AppLocalizations.of(tester.element(find.byType(AddItemScreen)));
     expect(tester.takeException(), isNull);
-    await expectLater(find.byType(AddItemScreen),
-        matchesGoldenFile('goldens/quick_item_hi_dark.png'));
-    final more = find.widgetWithText(TextButton, l10n.moreOptionsLabel);
-    await tester.ensureVisible(more);
-    await tester.tap(more);
-    await settleIo(tester);
-    expect(find.byType(FilledButton), findsNothing);
     expect(find.text(l10n.priceInformationLabel), findsOneWidget);
+    expect(find.widgetWithText(TextButton, l10n.moreOptionsLabel), findsNothing);
+    await expectLater(find.byType(AddItemScreen),
+        matchesGoldenFile('goldens/full_item_hi_dark.png'));
   });
 }

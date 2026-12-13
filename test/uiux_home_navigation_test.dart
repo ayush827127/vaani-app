@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,9 +12,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:vaani/core/db/database_helper.dart';
 import 'package:vaani/core/di/injector.dart';
 import 'package:vaani/core/theme/app_theme.dart';
+import 'package:vaani/core/utils/constants.dart';
 import 'package:vaani/features/billing/repositories/invoice_repository.dart';
+import 'package:vaani/features/billing/screens/bill_status_chip.dart';
 import 'package:vaani/features/home/screens/home_screen.dart';
 import 'package:vaani/features/inventory/repositories/item_repository.dart';
+import 'package:vaani/features/subscription/models/subscription_status.dart';
 import 'package:vaani/l10n/generated/app_localizations.dart';
 import 'package:vaani/shared/models/cart_item.dart';
 import 'package:vaani/shared/models/invoice.dart';
@@ -82,7 +86,13 @@ void main() {
   late List<String> visited;
 
   Future<void> pumpHome(WidgetTester tester,
-      {bool dark = false, String lang = 'en', double scale = 1.0, Size size = const Size(360, 800)}) async {
+      {bool dark = false, String lang = 'en', double scale = 1.0, Size size = const Size(360, 800),
+      SubscriptionStatus? subscription}) async {
+    SharedPreferences.setMockInitialValues({
+      AppConstants.keyShopId: 1,
+      if (subscription != null)
+        AppConstants.keySubscriptionStatusJson: jsonEncode(subscription.toCacheJson()),
+    });
     errors.clear();
     visited = [];
     final previous = FlutterError.onError;
@@ -96,7 +106,7 @@ void main() {
       initialLocation: '/home',
       routes: [
         GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
-        for (final p in ['/billing', '/profile', '/bills', '/reports', '/ai-manager', '/inventory/add', '/notifications', '/bills/:id', '/customers'])
+        for (final p in ['/billing', '/profile', '/profile/subscription', '/bills', '/reports', '/ai-manager', '/inventory/add', '/notifications', '/bills/:id', '/customers'])
           GoRoute(
             path: p,
             builder: (_, s) {
@@ -142,11 +152,12 @@ void main() {
   }
 
   group('Home (Option A)', () {
-    testWidgets('has visible New Bill and Speak Bill buttons plus the three quick actions', (tester) async {
-      await pumpHome(tester);
-      expect(find.text('New Bill'), findsOneWidget);
-      expect(find.text('Speak Bill'), findsOneWidget);
-      await reveal(tester, find.text('Add Item'));
+    testWidgets('keeps the Home header clear and Quick Actions near the top', (tester) async {
+      await pumpHome(tester, size: const Size(360, 660));
+      expect(find.text('New Bill'), findsNothing);
+      expect(find.text('Speak Bill'), findsNothing);
+      expect(find.text('Add Item').hitTestable(), findsOneWidget);
+      expect(find.text('Recent bills').hitTestable(), findsOneWidget);
       expect(find.text('Add Item'), findsOneWidget);
       expect(find.text('Reports'), findsOneWidget);
       expect(find.text('AI Manager'), findsOneWidget);
@@ -157,14 +168,73 @@ void main() {
     testWidgets('retains sales, profit, bills, collections, account summary and recent bills', (tester) async {
       await pumpHome(tester);
       expect(find.text("Today's Sales"), findsOneWidget);
-      expect(find.text("Today's Profit"), findsWidgets);
+      final artwork = find.byWidgetPredicate((widget) =>
+          widget is Image &&
+          widget.image is AssetImage &&
+          (widget.image as AssetImage).assetName == 'assets/icon/banner.jpeg');
+      expect(tester.getSize(artwork).height, greaterThanOrEqualTo(144));
+      expect(find.text("Today's Profit"), findsOneWidget);
       expect(find.text('Bills'), findsOneWidget); // metric tile title
       expect(find.text('Collections'), findsOneWidget);
       await reveal(tester, find.text('Account Summary'));
       expect(find.text('View Ledger'), findsOneWidget);
+      final ledgerEdge = tester.getTopRight(find.widgetWithText(TextButton, 'View Ledger')).dx;
+      expect(find.text('Settled'), findsOneWidget);
       await reveal(tester, find.text('Recent bills'));
       expect(find.text('Recent bills'), findsOneWidget);
+      expect(tester.getTopRight(find.widgetWithText(TextButton, 'View All').first).dx,
+          closeTo(ledgerEdge, 0.1));
       expect(find.text('Paid'), findsOneWidget); // status in words, not colour alone
+    });
+
+    SubscriptionStatus plan(String? status, String effectivePlan, {int? expiresInHours}) {
+      final now = DateTime.now();
+      final end = expiresInHours == null ? null : now.add(Duration(hours: expiresInHours));
+      return SubscriptionStatus(
+        shopStatus: 'ACTIVE',
+        subscriptionStatus: status,
+        planName: status == null ? null : 'Pro',
+        effectivePlanName: effectivePlan,
+        endDate: end,
+        trialEndsAt: status == 'TRIAL' ? end : null,
+        enabledModules: const ['inventory', 'reports', 'ai_manager'],
+        fetchedAt: now,
+      );
+    }
+
+    testWidgets('Home banner reflects cached free, trial, paid and expired status', (tester) async {
+      for (final (status, action, countdown) in [
+        (plan(null, 'Basic'), 'View Plans', null),
+        (plan('TRIAL', 'Pro', expiresInHours: 100), 'View Benefits', '5 days remaining'),
+        (plan('TRIAL', 'Pro', expiresInHours: 6), 'Upgrade Now', '1 day remaining'),
+        (plan('ACTIVE', 'Pro', expiresInHours: 240), null, null),
+        (plan('ACTIVE', 'Pro', expiresInHours: 146), 'Renew Plan', '7 days remaining'),
+        (plan('ACTIVE', 'Pro', expiresInHours: -1), 'Renew Plan', null),
+        (plan('EXPIRED', 'Basic'), 'Renew Plan', null),
+      ]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpHome(tester, subscription: status);
+        if (action == null) {
+          expect(find.byIcon(Icons.workspace_premium_rounded), findsNothing);
+          continue;
+        }
+        final cta = find.text(action);
+        expect(cta, findsOneWidget);
+        expect(find.textContaining('remaining'), countdown == null ? findsNothing : findsOneWidget);
+        if (countdown != null) expect(find.text(countdown), findsOneWidget);
+        await tester.ensureVisible(cta);
+        await tester.tap(cta);
+        await tester.pumpAndSettle();
+        expect(visited.last, '/profile/subscription');
+      }
+    });
+
+    testWidgets('Hindi renewal banner fits at 2x in dark mode', (tester) async {
+      await pumpHome(tester, dark: true, lang: 'hi', scale: 2,
+          size: const Size(320, 800), subscription: plan('ACTIVE', 'Pro', expiresInHours: 50));
+      await reveal(tester, find.text('प्लान रिन्यू करें'));
+      expect(find.text('3 दिन बाकी'), findsOneWidget);
+      expectNoOverflow();
     });
 
     testWidgets('no drawer and no hamburger menu', (tester) async {
@@ -173,17 +243,13 @@ void main() {
       expect(find.byIcon(Icons.menu), findsNothing);
     });
 
-    testWidgets('buttons and avatar navigate to the existing routes', (tester) async {
-      await pumpHome(tester);
-      await tester.tap(find.text('New Bill'));
-      await tester.pumpAndSettle();
-      expect(visited.last, '/billing');
-    });
-
     testWidgets('avatar opens Profile (with an accessible label) ', (tester) async {
       await pumpHome(tester);
       final avatar = find.bySemanticsLabel('Open profile and settings');
       expect(avatar, findsOneWidget);
+      expect(find.text('Profile'), findsNothing);
+      expect(find.descendant(of: avatar, matching: find.byIcon(Icons.keyboard_arrow_down_rounded)),
+          findsOneWidget);
       final size = tester.getSize(avatar);
       expect(size.width, greaterThanOrEqualTo(48));
       expect(size.height, greaterThanOrEqualTo(48));
@@ -194,14 +260,57 @@ void main() {
 
     testWidgets('Reports, AI Manager and Add Item stay reachable', (tester) async {
       for (final entry in {'Reports': '/reports', 'AI Manager': '/ai-manager', 'Add Item': '/inventory/add'}.entries) {
-        await pumpHome(tester);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpHome(tester, subscription: plan('ACTIVE', 'Pro'));
         await reveal(tester, find.text(entry.key));
         await tester.pumpAndSettle();
         await tester.tap(find.text(entry.key), warnIfMissed: false);
         await tester.pumpAndSettle();
-        // Module gating is fail-open when no subscription status is cached.
         expect(visited.isNotEmpty ? visited.last : '', entry.value, reason: entry.key);
       }
+    });
+
+    testWidgets('Basic locks premium Home actions and keeps Add Item available', (tester) async {
+      await pumpHome(tester, subscription: SubscriptionStatus(
+        shopStatus: 'ACTIVE',
+        effectivePlanName: 'Basic',
+        enabledModules: const ['billing', 'inventory', 'customers'],
+        fetchedAt: DateTime.now(),
+      ));
+      for (final (label, module) in [
+        ('AI Manager', 'AI Manager'),
+        ('Reports', 'Reports'),
+        ("Today's Profit", 'Reports'),
+      ]) {
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(find.text('Upgrade your plan to unlock $module'), findsOneWidget);
+        expect(visited, isEmpty);
+        ScaffoldMessenger.of(tester.element(target)).clearSnackBars();
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Add Item'));
+      await tester.tap(find.text('Add Item'));
+      await tester.pumpAndSettle();
+      expect(visited.last, '/inventory/add');
+    });
+
+    testWidgets('recent bill amount and status align to the row end at 2x', (tester) async {
+      await pumpHome(tester, scale: 2, size: const Size(320, 800));
+      final status = find.text('Paid');
+      await reveal(tester, status);
+      final tile = find.ancestor(of: status, matching: find.byType(InkWell)).first;
+      final amount = find.descendant(of: tile, matching: find.textContaining('48.00'));
+      final badge = find.ancestor(
+        of: status,
+        matching: find.byType(BillStatusChip),
+      );
+      final edge = tester.getTopRight(tile).dx;
+      expect(tester.getTopRight(amount).dx, closeTo(edge, 0.1));
+      expect(tester.getTopRight(badge).dx, closeTo(edge, 0.1));
+      expectNoOverflow();
     });
 
     testWidgets('a recent bill opens its details', (tester) async {
@@ -230,7 +339,7 @@ void main() {
       await pumpHome(tester, lang: 'hi', scale: 2.0);
       expect(find.text('New Bill'), findsNothing);
       expect(find.text('Speak Bill'), findsNothing);
-      expect(find.text('नया बिल'), findsOneWidget);
+      expect(find.text('नया बिल'), findsNothing);
       await reveal(tester, find.text('हाल के बिल'));
       expect(find.text('हाल के बिल'), findsOneWidget);
       expectNoOverflow();

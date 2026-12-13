@@ -41,7 +41,6 @@ class AddItemScreen extends StatefulWidget {
 
 class _AddItemScreenState extends State<AddItemScreen> {
   final _formKey = GlobalKey<FormState>();
-  bool _showFullForm = false;
   final _nameCtrl = TextEditingController();
   final _skuCtrl = TextEditingController();
   final _barcodeCtrl = TextEditingController();
@@ -460,7 +459,6 @@ class _AddItemScreenState extends State<AddItemScreen> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l10n = context.l10n;
-    final quickAdd = !_isEditing && !_showFullForm;
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? l10n.editItem : l10n.addItem),
@@ -472,39 +470,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
       ),
       body: Form(
         key: _formKey,
-        child: quickAdd
-            ? ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _buildField(l10n.itemName, _nameCtrl,
-                    validator: (value) => value?.trim().isNotEmpty == true
-                        ? null : l10n.itemNameRequiredError),
-                  _buildField(l10n.sellingPriceCurrency, _priceCtrl,
-                    type: const TextInputType.numberWithOptions(decimal: true),
-                    validator: (value) {
-                      final price = double.tryParse(value ?? '');
-                      return price != null && price.isFinite && price > 0
-                          ? null : l10n.sellingPriceInvalidError;
-                    }),
-                  if (_inventoryEnabled)
-                    _buildField(l10n.initialStockLabel, _stockCtrl,
-                      type: TextInputType.number,
-                      validator: (value) {
-                        final quantity = int.tryParse(value ?? '');
-                        return quantity != null && quantity < 0
-                            ? l10n.initialStockNegativeError : null;
-                      }),
-                  FilledButton(
-                    onPressed: _isLoading ? null : _save,
-                    child: Text(l10n.saveItem),
-                  ),
-                  TextButton(
-                    onPressed: _isLoading ? null : () => setState(() => _showFullForm = true),
-                    child: Text(l10n.moreOptionsLabel),
-                  ),
-                ],
-              )
-            : Column(
+        child: Column(
           children: [
             _buildStepIndicator(c, l10n),
             Expanded(
@@ -940,7 +906,10 @@ class _AddItemScreenState extends State<AddItemScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+        Expanded(
+          child: Text(label, style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
+        ),
+        if (onEdit != null) const SizedBox(width: 8),
         if (onEdit != null)
           GestureDetector(
             onTap: onEdit,
@@ -969,7 +938,9 @@ class _AddItemScreenState extends State<AddItemScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(rows[i].$1, style: TextStyle(color: c.textSecondary, fontSize: 13)),
+                  Expanded(
+                    child: Text(rows[i].$1, style: TextStyle(color: c.textSecondary, fontSize: 13)),
+                  ),
                   const SizedBox(width: 12),
                   Flexible(
                     child: Text(
@@ -1128,15 +1099,15 @@ class _AddItemScreenState extends State<AddItemScreen> {
   }
 
   Widget _buildInventoryToggle(AppSemanticColors c, AppLocalizations l10n) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(
-        color: c.surface,
+    return Material(
+      color: c.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: c.inputBorder),
+        side: BorderSide(color: c.inputBorder),
       ),
+      clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
-        contentPadding: EdgeInsets.zero,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         title: Text(l10n.trackInventoryLabel,
             style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w500)),
         subtitle: Text(

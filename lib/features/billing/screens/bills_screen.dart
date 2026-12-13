@@ -15,8 +15,18 @@ import 'bill_status_chip.dart';
 import '../../../l10n/l10n_extensions.dart';
 
 const _monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 /// One calendar month's worth of bills — see _buildGroups() below.
@@ -86,7 +96,8 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
   Future<void> _load() async {
     setState(() => _loading = true);
     final results = await Future.wait([
-      getIt<InvoiceRepository>().getInvoicesByShopWithItemCounts(_shopId, limit: 500),
+      getIt<InvoiceRepository>()
+          .getInvoicesByShopWithItemCounts(_shopId, limit: 500),
       getIt<CustomerRepository>().getAllCustomers(_shopId),
     ]);
     if (!mounted) return;
@@ -94,7 +105,10 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
     final customers = results[1] as List<Customer>;
     setState(() {
       _all = invoices;
-      _customersById = {for (final c in customers) if (c.id != null) c.id!: c};
+      _customersById = {
+        for (final c in customers)
+          if (c.id != null) c.id!: c
+      };
       _loading = false;
     });
     _applyFilter();
@@ -104,8 +118,8 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
     final q = _searchCtrl.text.trim().toLowerCase();
     setState(() {
       _filtered = _all.where((inv) {
-        final matchesMode =
-            _filter == 'All' || inv.paymentMode.toLowerCase() == _filter.toLowerCase();
+        final matchesMode = _filter == 'All' ||
+            inv.paymentMode.toLowerCase() == _filter.toLowerCase();
         final matchesQuery = q.isEmpty ||
             inv.invoiceNumber.toLowerCase().contains(q) ||
             inv.customerName.toLowerCase().contains(q);
@@ -128,7 +142,8 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
     }
     final groups = byMonth.entries.map((e) {
       final first = e.value.first.createdAt;
-      return _MonthGroup(year: first.year, month: first.month, invoices: e.value);
+      return _MonthGroup(
+          year: first.year, month: first.month, invoices: e.value);
     }).toList();
     // Invoices already come newest-first from the DB query, but sort groups
     // explicitly too since Map iteration order isn't guaranteed to follow it.
@@ -156,7 +171,9 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
 
   int _countFor(String mode) => mode == 'All'
       ? _all.length
-      : _all.where((inv) => inv.paymentMode.toLowerCase() == mode.toLowerCase()).length;
+      : _all
+          .where((inv) => inv.paymentMode.toLowerCase() == mode.toLowerCase())
+          .length;
 
   String _modeFilterLabel(String mode, AppLocalizations l10n) {
     switch (mode) {
@@ -207,6 +224,7 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
     final c = context.colors;
     final l10n = context.l10n;
     final groups = _buildGroups(_filtered);
+    final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -218,28 +236,30 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
         elevation: 3,
         icon: const Icon(Icons.add_rounded, size: 22),
         label: Text(l10n.newBill,
-            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+            style:
+                const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
       ),
       appBar: AppBar(
-        toolbarHeight: 64,
+        toolbarHeight: 56 + 22 * (textScale - 1),
         titleSpacing: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_rounded),
-          onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
+          onPressed: () =>
+              context.canPop() ? context.pop() : context.go('/home'),
         ),
         title: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: 30,
+              height: 30,
               decoration: BoxDecoration(
                 color: AppColors.primaryLight.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: const Icon(Icons.receipt_long_rounded,
-                  size: 19, color: AppColors.primaryLight),
+                  size: 16, color: AppColors.primaryLight),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 6),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,12 +269,14 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
                       style: TextStyle(
                           fontFamily: 'Poppins',
                           fontSize: 17,
+                          height: 1.2,
                           fontWeight: FontWeight.w700,
                           color: c.textPrimary)),
                   Text(l10n.billsSubtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: c.textSecondary)),
+                      style: TextStyle(
+                          fontSize: 11, height: 1.2, color: c.textSecondary)),
                 ],
               ),
             ),
@@ -277,7 +299,7 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            padding: const EdgeInsets.fromLTRB(14, 3, 14, 0),
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
@@ -289,80 +311,98 @@ class _BillsScreenState extends State<BillsScreen> with SyncRefreshMixin {
                   ),
                 ],
               ),
-              child: TextField(
-                controller: _searchCtrl,
-                focusNode: _searchFocus,
-                style: TextStyle(color: c.textPrimary),
-                decoration: InputDecoration(
-                  hintText: l10n.searchByCustomerHint,
-                  hintStyle: TextStyle(color: c.textHint),
-                  prefixIcon: Icon(Icons.search_rounded, color: c.textHint),
-                  filled: true,
-                  fillColor: c.surface,
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: c.inputBorder)),
-                  enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: c.inputBorder)),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 50),
+                child: TextField(
+                  controller: _searchCtrl,
+                  focusNode: _searchFocus,
+                  style: TextStyle(color: c.textPrimary, fontSize: 14),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: l10n.searchByCustomerHint,
+                    hintStyle: TextStyle(color: c.textSecondary),
+                    prefixIcon:
+                        Icon(Icons.search_rounded, size: 18, color: c.textHint),
+                    filled: true,
+                    fillColor: c.surface,
+                    border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: c.inputBorder)),
+                    enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        borderSide: BorderSide(color: c.inputBorder)),
+                    contentPadding:
+                        const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 2),
           // Payment mode filter chips — every mode shows its count, even 0.
           SizedBox(
-            height: 36,
+            height: 50 + 12 * (textScale - 1),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               itemCount: _modes.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
               itemBuilder: (_, i) {
                 final m = _modes[i];
                 final active = _filter == m;
                 final fg = active ? Colors.white : c.textPrimary;
-                return GestureDetector(
-                  onTap: () => _setFilter(m),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: active ? AppColors.primaryLight : c.surface,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: active ? AppColors.primaryLight : c.inputBorder),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(_modeIcon(m), size: 15, color: fg),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${_modeFilterLabel(m, l10n)} ${_countFor(m)}',
-                          style: TextStyle(
-                              fontSize: 12.5, fontWeight: FontWeight.w600, color: fg),
-                        ),
-                      ],
-                    ),
+                return Semantics(
+                  selected: active,
+                  button: true,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _setFilter(m),
+                    child: Center(
+                        child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      constraints: const BoxConstraints(minWidth: 48),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: active ? AppColors.primaryLight : c.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                            color: active
+                                ? AppColors.primaryLight
+                                : c.inputBorder),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(_modeIcon(m), size: 13, color: fg),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_modeFilterLabel(m, l10n)} ${_countFor(m)}',
+                            style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: fg),
+                          ),
+                        ],
+                      ),
+                    )),
                   ),
                 );
               },
             ),
           ),
-          const SizedBox(height: 8),
           Expanded(
             child: _loading
                 ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.primaryLight))
+                    child: CircularProgressIndicator(
+                        color: AppColors.primaryLight))
                 : groups.isEmpty
                     ? _emptyState()
                     : RefreshIndicator(
                         onRefresh: _load,
                         color: AppColors.primaryLight,
                         child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+                          padding: const EdgeInsets.fromLTRB(14, 3, 14, 110),
                           itemCount: groups.length,
                           itemBuilder: (_, i) => _MonthSection(
                             group: groups[i],
@@ -425,7 +465,7 @@ class _MonthSection extends StatelessWidget {
     final isCurrent = group.year == now.year && group.month == now.month;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(16),
@@ -443,32 +483,35 @@ class _MonthSection extends StatelessWidget {
           InkWell(
             onTap: onToggle,
             borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.fromLTRB(11, 6, 10, 6),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const Icon(Icons.calendar_month_rounded,
-                      size: 18, color: AppColors.primaryLight),
-                  const SizedBox(width: 8),
+                      size: 16, color: AppColors.primaryLight),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(group.label,
                             style: TextStyle(
                                 color: c.textPrimary,
-                                fontSize: 14.5,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700)),
                         if (!expanded) ...[
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 2),
                           Text.rich(
                             TextSpan(children: [
                               TextSpan(
                                 text:
                                     '${AppFormatters.formatCurrency(group.received)} ${l10n.received}',
                                 style: TextStyle(
-                                    color: c.success, fontWeight: FontWeight.w600),
+                                    color: c.success,
+                                    fontWeight: FontWeight.w600),
                               ),
                               TextSpan(
                                   text: ' · ',
@@ -477,7 +520,9 @@ class _MonthSection extends StatelessWidget {
                                 text:
                                     '${AppFormatters.formatCurrency(group.due)} ${l10n.due}',
                                 style: TextStyle(
-                                    color: group.due > 0 ? c.danger : c.textSecondary,
+                                    color: group.due > 0
+                                        ? c.danger
+                                        : c.textSecondary,
                                     fontWeight: FontWeight.w600),
                               ),
                             ]),
@@ -491,7 +536,7 @@ class _MonthSection extends StatelessWidget {
                     Text(l10n.thisMonth,
                         style: const TextStyle(
                             color: AppColors.primaryLight,
-                            fontSize: 12.5,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600)),
                   Icon(
                     expanded
@@ -505,7 +550,7 @@ class _MonthSection extends StatelessWidget {
           ),
           if (expanded) ...[
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              padding: const EdgeInsets.fromLTRB(9, 0, 9, 5),
               child: Row(
                 children: [
                   Expanded(
@@ -516,7 +561,7 @@ class _MonthSection extends StatelessWidget {
                       label: l10n.totalSales,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 5),
                   Expanded(
                     child: _SummaryCard(
                       icon: Icons.check_circle_outline_rounded,
@@ -525,7 +570,7 @@ class _MonthSection extends StatelessWidget {
                       label: l10n.received,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 5),
                   Expanded(
                     child: _SummaryCard(
                       icon: Icons.error_outline_rounded,
@@ -538,7 +583,7 @@ class _MonthSection extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+              padding: const EdgeInsets.fromLTRB(9, 0, 9, 5),
               child: Column(
                 children: [
                   for (var i = 0; i < group.invoices.length; i++)
@@ -565,13 +610,16 @@ class _SummaryCard extends StatelessWidget {
   final double amount;
   final String label;
   const _SummaryCard(
-      {required this.icon, required this.color, required this.amount, required this.label});
+      {required this.icon,
+      required this.color,
+      required this.amount,
+      required this.label});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(12),
@@ -579,8 +627,6 @@ class _SummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(height: 5),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -588,10 +634,19 @@ class _SummaryCard extends StatelessWidget {
                 style: TextStyle(
                     color: color,
                     fontFamily: 'Poppins',
-                    fontSize: 14.5,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700)),
           ),
-          Text(label, style: TextStyle(color: c.textSecondary, fontSize: 11)),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Icon(icon, size: 13, color: color),
+              const SizedBox(width: 3),
+              Flexible(
+                  child: Text(label,
+                      style: TextStyle(color: c.textSecondary, fontSize: 11))),
+            ],
+          ),
         ],
       ),
     );
@@ -609,7 +664,8 @@ class _InvoiceTile extends StatelessWidget {
   // — null for a walk-in sale, or if the linked customer was since deleted.
   final Customer? customer;
   final bool showDivider;
-  const _InvoiceTile({required this.invoice, this.customer, this.showDivider = false});
+  const _InvoiceTile(
+      {required this.invoice, this.customer, this.showDivider = false});
 
   Widget _pill(String text, Color color, {IconData? icon}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -624,8 +680,12 @@ class _InvoiceTile extends StatelessWidget {
               Icon(icon, size: 11, color: color),
               const SizedBox(width: 3),
             ],
-            Text(text,
-                style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w600)),
+            Flexible(
+              child: Text(text,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                      color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+            ),
           ],
         ),
       );
@@ -635,7 +695,8 @@ class _InvoiceTile extends StatelessWidget {
     final c = context.colors;
     final l10n = context.l10n;
     final items = invoice.itemCount ?? invoice.items.length;
-    final itemLabel = items == 1 ? '1 item' : '$items items';
+    final itemLabel = l10n.itemCountLabel(items);
+    final compact = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
 
     final now = DateTime.now();
     final diff = now.difference(invoice.createdAt);
@@ -655,70 +716,89 @@ class _InvoiceTile extends StatelessWidget {
       onTap: () => context.push('/bills/${invoice.id}'),
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        constraints: const BoxConstraints(minHeight: 48),
+        padding: const EdgeInsets.symmetric(vertical: 6),
         decoration: showDivider
-            ? BoxDecoration(border: Border(top: BorderSide(color: c.divider, width: 1)))
+            ? BoxDecoration(
+                border: Border(top: BorderSide(color: c.divider, width: 1)))
             : null,
         child: Row(
           children: [
             customer != null
-                ? CustomerAvatar(customer: customer!, size: 38, color: AppColors.primary)
+                ? CustomerAvatar(
+                    customer: customer!, size: 34, color: AppColors.primary)
                 : Container(
-                    width: 38,
-                    height: 38,
+                    width: 34,
+                    height: 34,
                     decoration: BoxDecoration(
                       color: c.textHint.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(Icons.person_rounded, color: c.textHint, size: 20),
+                    child:
+                        Icon(Icons.person_rounded, color: c.textHint, size: 16),
                   ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 7),
             Expanded(
+              flex: 2,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    invoice.customerId == null ? l10n.walkInCustomer : invoice.customerName,
+                    invoice.customerId == null
+                        ? l10n.walkInCustomer
+                        : invoice.customerName,
                     style: TextStyle(
-                        color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
+                        color: c.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     '$itemLabel · $dateLabel',
-                    style: TextStyle(color: c.textSecondary, fontSize: 11.5),
+                    style: TextStyle(color: c.textSecondary, fontSize: 12),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Flexible(child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  AppFormatters.formatCurrency(invoice.grandTotal),
-                  style: TextStyle(
-                      color: c.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 3),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 4,
-                  runSpacing: 4,
+            const SizedBox(width: 6),
+            Expanded(
+                flex: compact ? 3 : 2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    _pill(localizedPaymentMode(l10n, invoice.paymentMode), modeColor),
-                    BillStatusChip(invoice: invoice),
-                    if (invoice.pendingAmount > 0.005)
-                      _pill(AppFormatters.formatCurrency(invoice.pendingAmount), c.danger),
-                    if (invoice.hasSyncConflict)
-                      _pill(l10n.billSyncPending, AppColors.warning),
+                    Text(
+                      AppFormatters.formatCurrency(invoice.grandTotal),
+                      textAlign: TextAlign.end,
+                      style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 4,
+                      runSpacing: 2,
+                      children: [
+                        _pill(localizedPaymentMode(l10n, invoice.paymentMode),
+                            modeColor),
+                        if (invoice.pendingAmount > 0.005)
+                          _pill(
+                              AppFormatters.formatCurrency(
+                                  invoice.pendingAmount),
+                              c.danger),
+                        if (invoice.hasSyncConflict)
+                          _pill(l10n.billSyncPending, AppColors.warning),
+                        BillStatusChip(invoice: invoice),
+                      ],
+                    ),
                   ],
-                ),
-              ],
-            )),
-            Icon(Icons.chevron_right_rounded, size: 20, color: c.textHint),
+                )),
+            const SizedBox(width: 4),
+            Icon(Icons.chevron_right_rounded, size: 16, color: c.textHint),
           ],
         ),
       ),

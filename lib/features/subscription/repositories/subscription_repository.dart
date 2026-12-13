@@ -20,6 +20,7 @@ class NotLinkedToBackendException implements Exception {
 class SubscriptionRepository {
   final SubscriptionApiClient _api;
   final ShopRepository _shopRepo;
+  int _planRevision = 0;
 
   SubscriptionRepository(this._api, this._shopRepo);
 
@@ -98,7 +99,20 @@ class SubscriptionRepository {
 
   Future<void> switchToFreePlan(String planId) async {
     await _api.switchToFreePlan(await _requireToken(), planId);
-    await refreshStatus(); // re-check-in so enabledModules reflects the new plan immediately
+    _planRevision++;
+    final cached = await getCachedStatus();
+    if (cached != null) {
+      // The switch succeeded. Revoke old premium grants while waiting for
+      // the refreshed status, which can also restore server-approved overrides.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(AppConstants.keySubscriptionStatusJson, jsonEncode({
+        ...cached.toCacheJson(),
+        'enabledModules': cached.enabledModules
+            .where((key) => !SubscriptionStatus.requiresPremiumEntitlement(key))
+            .toList(),
+      }));
+    }
+    await refreshStatus();
   }
 
   Future<PaymentClaim> submitPaymentClaim({
@@ -125,6 +139,7 @@ class SubscriptionRepository {
 
   Future<void> _syncOnce(SharedPreferences prefs,
       {String? otpToken, bool retryOnAuthFailure = true}) async {
+    final revision = _planRevision;
     var token = prefs.getString(AppConstants.keyShopBackendToken);
 
     if (token == null) {
@@ -150,6 +165,7 @@ class SubscriptionRepository {
 
     try {
       final status = await _api.getStatus(token);
+      if (revision != _planRevision) return;
       await prefs.setString(
         AppConstants.keySubscriptionStatusJson,
         jsonEncode(status.toCacheJson()),

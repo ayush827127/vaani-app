@@ -331,6 +331,32 @@ class AppLocalizationsHi extends AppLocalizations {
   String get viewPlansLabel => 'प्लान देखें';
 
   @override
+  String get homeViewBenefits => 'फ़ायदे देखें';
+
+  @override
+  String get homeUpgradeNow => 'अभी अपग्रेड करें';
+
+  @override
+  String get homeRenewPlan => 'प्लान रिन्यू करें';
+
+  @override
+  String get homePlanEndingSoon => 'सब्सक्रिप्शन जल्द खत्म होगा';
+
+  @override
+  String get homePlanExpired => 'सब्सक्रिप्शन खत्म हो गया';
+
+  @override
+  String homePlanTimeRemaining(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count दिन बाकी',
+      one: '1 दिन बाकी',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get noRecentActivityYet => 'अभी तक कोई हालिया गतिविधि नहीं';
 
   @override
@@ -1931,6 +1957,16 @@ class AppLocalizationsHi extends AppLocalizations {
       count,
       locale: localeName,
       other: '$count आइटम',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String unitCountLabel(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count यूनिट',
     );
     return '$_temp0';
   }

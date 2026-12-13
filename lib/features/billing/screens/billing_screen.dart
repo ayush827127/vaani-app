@@ -817,7 +817,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     if (selected?.id != null) {
       final fresh = await getIt<CustomerRepository>().getCustomerById(selected!.id!);
       if (!mounted) return;
-      if (fresh != null) {
+      if (fresh != null && _selectedCustomer?.id == selected.id) {
         setState(() {
           _selectedCustomer = fresh;
           _customers = [
@@ -842,6 +842,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       taxOverrideValue: _taxOverrideValue,
       initialPaymentMode: _paymentMode,
       initialCustomer: _selectedCustomer,
+      onCustomerChanged: (customer) {
+        if (mounted) setState(() => _selectedCustomer = customer);
+      },
       onSuccess: () async {
         final refreshed = await getIt<CustomerRepository>().getAllCustomers(_shopId);
         if (mounted) setState(() => _customers = refreshed);
@@ -1084,18 +1087,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       children: [
         // ── Header ───────────────────────────────────────────────────────
         _buildHeader(hasCart),
-        const SizedBox(height: 16),
+        const SizedBox(height: 7),
         // ── Search bar ───────────────────────────────────────────────────
         _buildSearchBar(),
-        const SizedBox(height: 16),
+        const SizedBox(height: 7),
         // ── Category chips (only when categories exist) ──────────────────
         if (_uniqueCategories.isNotEmpty) ...[
           _buildCategoryChips(),
-          const SizedBox(height: 16),
+          const SizedBox(height: 7),
         ],
         // ── Items count + view toggle ──────────────────────────────────
         _buildViewToggleBar(),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
       ],
     );
   }
@@ -1108,7 +1111,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       return [SliverToBoxAdapter(child: SizedBox(height: 280, child: _buildItemArea()))];
     }
     final scale = MediaQuery.textScalerOf(context).scale(1.0);
-    const pad = EdgeInsets.fromLTRB(16, 4, 16, 8);
+    const pad = EdgeInsets.fromLTRB(14, 3, 14, 7);
     if (_isGridView) {
       return [
         SliverPadding(
@@ -1116,8 +1119,8 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
           sliver: SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: billingGridColumns(scale, MediaQuery.sizeOf(context).width),
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
+              crossAxisSpacing: 8,
+              mainAxisSpacing: 8,
               mainAxisExtent: billingGridMainExtent(scale),
             ),
             delegate: SliverChildBuilderDelegate(
@@ -1165,7 +1168,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
               l10n.newBill,
               style: TextStyle(
                 fontFamily: 'Poppins',
-                fontSize: 22,
+                fontSize: 20,
                 fontWeight: FontWeight.bold,
                 color: c.textPrimary,
               ),
@@ -1199,7 +1202,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
               constraints: const BoxConstraints(minHeight: 48),
               alignment: Alignment.center,
               padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
               decoration: BoxDecoration(
                 color: c.surface,
                 borderRadius: BorderRadius.circular(20),
@@ -1238,7 +1241,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     final c = context.colors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: Container(
         decoration: BoxDecoration(
           color: c.surface,
@@ -1249,10 +1252,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
           controller: _searchCtrl,
           style: TextStyle(color: c.textPrimary, fontSize: 15),
           decoration: InputDecoration(
+            isDense: true,
+            filled: false,
             hintText: context.l10n.searchItemsByNameHint,
             hintStyle: TextStyle(color: c.textHint, fontSize: 13),
             prefixIcon: Icon(Icons.search_rounded,
-                color: isDark ? c.textHint : AppColors.primaryLight, size: 22),
+                color: isDark ? c.textHint : AppColors.primaryLight, size: 19),
             suffixIcon: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1267,7 +1272,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
                   ),
                 IconButton(
                   icon: Icon(Icons.qr_code_scanner_rounded,
-                      color: c.textHint, size: 22),
+                      color: c.textHint, size: 19),
                   onPressed: _scanAndAddToCart,
                 ),
               ],
@@ -1275,7 +1280,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
-            contentPadding: const EdgeInsets.symmetric(vertical: 16),
+            contentPadding: const EdgeInsets.symmetric(vertical: 9),
           ),
           onChanged: (_) => _filterItems(),
         ),
@@ -1292,10 +1297,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     // the chips at large text.
     final scale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 3.0);
     return SizedBox(
-      height: 28 * scale + 20,
+      height: (24 * scale + 14).clamp(50.0, double.infinity),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         children: [
           _CatChip(
             label: l10n.all,
@@ -1307,7 +1312,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
             }),
           ),
           ...cats.map((cat) => Padding(
-                padding: const EdgeInsets.only(left: 8),
+                padding: const EdgeInsets.only(left: 6),
                 child: _CatChip(
                   label: localizedCategory(l10n, cat),
                   count: _categoryCount(cat),
@@ -1329,7 +1334,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     final c = context.colors;
     final l10n = context.l10n;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: const EdgeInsets.fromLTRB(14, 1, 14, 1),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -1339,7 +1344,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
             l10n.itemsCount(_filteredItems.length),
             style: TextStyle(
                 color: c.textSecondary,
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: FontWeight.w500),
           ),
           Container(
@@ -1427,12 +1432,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
 
     if (_isGridView) {
       return GridView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+        padding: const EdgeInsets.fromLTRB(14, 3, 14, 7),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: billingGridColumns(
               MediaQuery.textScalerOf(context).scale(1.0), MediaQuery.sizeOf(context).width),
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
           mainAxisExtent:
               billingGridMainExtent(MediaQuery.textScalerOf(context).scale(1.0)),
         ),
@@ -1444,7 +1449,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(14, 3, 14, 7),
       itemCount: _filteredItems.length,
       itemBuilder: (_, i) {
         return _buildCatalogueItem(_filteredItems[i], grid: false);
@@ -1493,6 +1498,10 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     final l10n = context.l10n;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final units = cart.fold<int>(0, (count, line) => count + line.quantity);
+    final counts = '${l10n.itemCountLabel(cart.length)} \u00B7 ${l10n.unitCountLabel(units)}';
+    final amount = AppFormatters.formatCurrency(total);
+
     return Container(
       decoration: BoxDecoration(
         color: c.surface,
@@ -1517,129 +1526,107 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-          // Expandable cart: the whole row opens the cart review sheet.
-          Semantics(
-            button: true,
-            label: '${l10n.itemCountLabel(cart.length)}, ${AppFormatters.formatCurrency(total)}',
-            child: ExcludeSemantics(
-              child: InkWell(
-                onTap: _showCartSheet,
-                borderRadius: BorderRadius.circular(12),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Row(
-                    children: [
-                      Icon(Icons.shopping_bag_outlined, size: 20, color: c.textSecondary),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          l10n.itemCountLabel(cart.length),
-                          style: TextStyle(
-                              color: c.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      Icon(Icons.keyboard_arrow_up_rounded, size: 20, color: c.brand),
-                      const Spacer(),
-                      Flexible(
-                        flex: 2,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Text(
-                                AppFormatters.formatCurrency(total),
-                                style: TextStyle(
-                                    color: c.textPrimary,
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    fontFamily: 'Poppins'),
+                  Semantics(
+                    button: true,
+                    label: '$counts, $amount',
+                    onTap: _showCartSheet,
+                    child: ExcludeSemantics(
+                      child: InkWell(
+                        onTap: _showCartSheet,
+                        borderRadius: BorderRadius.circular(12),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Row(
+                            children: [
+                              Icon(Icons.shopping_bag_outlined,
+                                  size: 18, color: c.textSecondary),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                flex: 3,
+                                child: Text(counts, style: TextStyle(
+                                  color: c.textSecondary, fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                )),
                               ),
-                            ),
-                            if (discount > 0)
-                              Text(
-                                l10n.youSave(AppFormatters.formatCurrency(discount)),
-                                style: TextStyle(color: c.success, fontSize: 12),
+                              Icon(Icons.keyboard_arrow_up_rounded,
+                                  size: 18, color: c.brand),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 2,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(amount, textAlign: TextAlign.end,
+                                        style: TextStyle(
+                                          color: c.textPrimary, fontSize: 20,
+                                          fontWeight: FontWeight.bold,
+                                          fontFamily: 'Poppins',
+                                        )),
+                                    if (discount > 0)
+                                      Text(l10n.youSave(AppFormatters.formatCurrency(discount)),
+                                          textAlign: TextAlign.end,
+                                          style: TextStyle(color: c.success, fontSize: 12)),
+                                  ],
+                                ),
                               ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          // Discount and tax stay one tap away (48 dp targets).
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _showDiscountSheet,
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: c.brand,
-                    padding: const EdgeInsets.symmetric(horizontal: 12)),
-                icon: const Icon(Icons.local_offer_outlined, size: 18),
-                label: Text(discount > 0
-                    ? '-${AppFormatters.formatCurrency(discount)}'
-                    : l10n.addDiscount),
-              ),
-              OutlinedButton.icon(
-                onPressed: _showTaxSheet,
-                style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 48),
-                    foregroundColor: _taxOverrideType == 'none' ? c.textSecondary : c.brand,
-                    padding: const EdgeInsets.symmetric(horizontal: 12)),
-                icon: const Icon(Icons.receipt_long_outlined, size: 18),
-                label: Text(l10n.taxLabel(AppFormatters.formatCurrency(gst))),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          // Payment mode chips (scrollable full-width row)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: AppConstants.paymentModes.map((mode) {
-                final isSelected = _paymentMode == mode;
-                final label = localizedPaymentMode(l10n, mode).toUpperCase();
-                return Semantics(
-                  button: true,
-                  selected: isSelected,
-                  label: label,
-                  child: ExcludeSemantics(
-                    child: InkWell(
-                      onTap: () => setState(() => _paymentMode = mode),
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-                        alignment: Alignment.center,
-                        margin: const EdgeInsets.only(right: 4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: isSelected ? c.brand : c.surfaceAlt,
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: isSelected ? Colors.white : c.textSecondary,
-                                fontWeight: FontWeight.w600),
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                );
-              }).toList(),
-            ),
-          ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _showDiscountSheet,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            foregroundColor: c.brand,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          icon: const Icon(Icons.local_offer_outlined, size: 16),
+                          label: Text(discount > 0
+                              ? '-${AppFormatters.formatCurrency(discount)}'
+                              : l10n.addDiscount, textAlign: TextAlign.center),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _showTaxSheet,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                            foregroundColor: _taxOverrideType == 'none'
+                                ? c.textSecondary : c.brand,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                          label: Text(l10n.taxLabel(AppFormatters.formatCurrency(gst)),
+                              textAlign: TextAlign.center),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  LayoutBuilder(builder: (context, constraints) {
+                    final cols = MediaQuery.textScalerOf(context).scale(1) > 1.3 ||
+                        constraints.maxWidth < 264 ? 2 : 4;
+                    const gap = 6.0;
+                    final width = (constraints.maxWidth - gap * (cols - 1)) / cols;
+                    return Wrap(
+                      spacing: gap,
+                      runSpacing: 4,
+                      children: [
+                        for (final mode in AppConstants.paymentModes)
+                          SizedBox(
+                            width: width,
+                            child: _buildPaymentMode(mode),
+                          ),
+                      ],
+                    );
+                  }),
                 ],
               ),
             ),
@@ -1681,6 +1668,38 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       ),
     );
   }
+
+  Widget _buildPaymentMode(String mode) {
+    final c = context.colors;
+    final selected = _paymentMode == mode;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: () => setState(() => _paymentMode = mode),
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          decoration: BoxDecoration(
+            color: selected ? c.brand : c.surfaceAlt,
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Text(
+            localizedPaymentMode(context.l10n, mode),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: selected ? Colors.white : c.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
 }
 
 // ── Shared drawer item ─────────────────────────────────────────────────────────
@@ -1712,10 +1731,10 @@ class _CatChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(24),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
+        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
         alignment: Alignment.center,
         child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
           gradient: selected && isDark
               ? const LinearGradient(
@@ -1786,13 +1805,14 @@ class _ViewToggleBtn extends StatelessWidget {
       button: true,
       selected: active,
       label: label,
+      onTap: onTap,
       child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(7),
           child: Container(
             constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             decoration: BoxDecoration(
               color: active ? cs.primary : Colors.transparent,
               borderRadius: BorderRadius.circular(7),
@@ -1802,9 +1822,9 @@ class _ViewToggleBtn extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(icon,
-                    size: 16,
+                    size: 14,
                     color: active ? Colors.white : c.textSecondary),
-                const SizedBox(width: 4),
+                const SizedBox(width: 3),
                 Text(label,
                     style: TextStyle(
                         fontSize: 12,
@@ -1828,7 +1848,8 @@ class _ViewToggleBtn extends StatelessWidget {
 /// 48 dp quantity controls.
 double billingGridMainExtent(double textScale) {
   final s = textScale.clamp(1.0, 3.0);
-  return 78 + 88 * s;
+  final multilineAllowance = (s - 1.3).clamp(0.0, 1.7) * 8;
+  return 44 + 84 * s + multilineAllowance;
 }
 
 /// Column count for the product grid: one column when text is very large or
@@ -1869,10 +1890,11 @@ class ItemGridCard extends StatelessWidget {
     final l10n = context.l10n;
     final inStock = !item.inventoryEnabled || item.stockQuantity > 0;
     final inCart = cartQty > 0;
+    final compact = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
     final priceColor = overridePrice != null ? c.warning : c.brand;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+      padding: const EdgeInsets.fromLTRB(8, 5, 8, 4),
       decoration: BoxDecoration(
         color: inCart ? c.brand.withValues(alpha: 0.08) : c.surface,
         borderRadius: BorderRadius.circular(14),
@@ -1890,20 +1912,21 @@ class ItemGridCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               onTap: inCart ? onEditPrice : null,
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  ItemAvatar(item: item, size: 40, catColor: _catColor, borderRadiusValue: 10),
-                  const SizedBox(width: 8),
+                  ItemAvatar(item: item, size: 34, catColor: _catColor, borderRadiusValue: 10),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(item.name,
-                            maxLines: 2,
+                            maxLines: compact ? 1 : 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 color: c.textPrimary,
-                                fontSize: 13.5,
+                                fontSize: 14,
                                 height: 1.2,
                                 fontWeight: FontWeight.w600)),
                         const SizedBox(height: 2),
@@ -1922,7 +1945,7 @@ class ItemGridCard extends StatelessWidget {
                         ),
                         // Stock is meaningless for a service: never shown.
                         if (item.inventoryEnabled) ...[
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 1),
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: AlignmentDirectional.centerStart,
@@ -1950,17 +1973,19 @@ class ItemGridCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 2),
           if (!inCart)
-            SizedBox(
-              height: 48,
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
               child: FilledButton.tonalIcon(
                 onPressed: inStock ? onIncrease : null,
-                icon: const Icon(Icons.add_rounded, size: 20),
+                icon: const Icon(Icons.add_rounded, size: 16),
                 label: Text(l10n.addToBill, maxLines: 1, overflow: TextOverflow.ellipsis),
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(48, 48),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  visualDensity: VisualDensity.standard,
+                  textStyle: const TextStyle(fontSize: 13),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                 ),
               ),
             )
@@ -2018,8 +2043,8 @@ class ItemListTile extends StatelessWidget {
     final catColor = _catColor;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       decoration: BoxDecoration(
         color: inCart
             ? AppColors.primary.withValues(alpha: 0.08)
@@ -2037,11 +2062,11 @@ class ItemListTile extends StatelessWidget {
           // Item image / initial avatar
           ItemAvatar(
             item: item,
-            size: 44,
+            size: 40,
             catColor: catColor,
             borderRadiusValue: 10,
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           // Info
           Expanded(
             child: Column(
@@ -2051,7 +2076,7 @@ class ItemListTile extends StatelessWidget {
                   item.name,
                   style: TextStyle(
                       color: c.textPrimary,
-                      fontSize: 14,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -2358,7 +2383,7 @@ class _CartSheetState extends ConsumerState<_CartSheet> {
                             Text(
                               AppFormatters.formatCurrency(item.lineTotal),
                               style: TextStyle(
-                                  color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w700),
+                                  color: c.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
                             ),
                           ],
                         ),

@@ -13,7 +13,8 @@ class SubscriptionNotifier extends StateNotifier<SubscriptionStatus?> {
   }
 
   Future<void> _loadCached() async {
-    state = await getIt<SubscriptionRepository>().getCachedStatus();
+    final cached = await getIt<SubscriptionRepository>().getCachedStatus();
+    if (mounted) state = cached;
   }
 
   /// Triggers a backend re-check and reloads the cache into state. Safe to
@@ -34,15 +35,7 @@ class SubscriptionNotifier extends StateNotifier<SubscriptionStatus?> {
     await _loadCached();
   }
 
-  /// Whether [moduleKey] should be accessible right now. Fails open if no
-  /// successful check has ever completed (brand-new/offline signup) —
-  /// otherwise delegates to SubscriptionStatus.isModuleEnabled, the same
-  /// grace-period logic the router redirect in app_router.dart also uses,
-  /// so a button's enabled/disabled look and the route it points at can
-  /// never disagree with each other.
-  bool isModuleEnabled(String moduleKey) {
-    final cached = state;
-    if (cached == null) return true;
-    return cached.isModuleEnabled(moduleKey);
-  }
+  /// Uses the same entitlement rules as the route guard.
+  bool isModuleEnabled(String moduleKey) =>
+      SubscriptionStatus.allowsModule(state, moduleKey);
 }

@@ -68,19 +68,33 @@ class SubscriptionStatus {
   // How long a cached status keeps being trusted before a gated module
   // defaults to blocked rather than open — see isModuleEnabled below.
   static const _gracePeriod = Duration(days: 3);
+  static const _proModules = {'reports', 'ai_manager'};
+
+  static bool requiresPremiumEntitlement(String moduleKey) =>
+      _proModules.contains(moduleKey);
+
+  /// Essential modules stay available before the first check-in. Premium
+  /// modules require an entitlement from the shop's status.
+  static bool allowsModule(SubscriptionStatus? status, String moduleKey) =>
+      status?.isModuleEnabled(moduleKey) ?? !requiresPremiumEntitlement(moduleKey);
 
   /// Whether [moduleKey] should be accessible right now, given this cached
   /// status. Stays open for [_gracePeriod] past the last successful
   /// check-in (so a brief offline spell doesn't lock someone out of a
   /// module they're actually entitled to), then fails closed once that
-  /// window lapses without a re-check. Callers with no cached status at all
-  /// (never checked in) should fail open instead — see
-  /// SubscriptionNotifier.isModuleEnabled and the router redirect in
-  /// app_router.dart, the two places that decide what to do before a
-  /// status even exists.
+  /// window lapses without a re-check. A known paid or trial expiry ends
+  /// premium access even when the cached status is still inside that window.
   bool isModuleEnabled(String moduleKey) {
-    final withinGrace = DateTime.now().difference(fetchedAt) <= _gracePeriod;
+    final now = DateTime.now();
+    final withinGrace = now.difference(fetchedAt) <= _gracePeriod;
     if (!withinGrace) return false;
+    final expiry = trialEndsAt ?? endDate;
+    if (requiresPremiumEntitlement(moduleKey) &&
+        effectivePlanName != null && !isOnBasicPlan &&
+        (subscriptionStatus == 'ACTIVE' || subscriptionStatus == 'TRIAL') &&
+        expiry != null && !expiry.isAfter(now)) {
+      return false;
+    }
     return enabledModules.contains(moduleKey);
   }
 

@@ -14,11 +14,13 @@ import 'package:vaani/core/di/injector.dart';
 import 'package:vaani/core/theme/app_theme.dart';
 import 'package:vaani/features/auth/repositories/shop_repository.dart';
 import 'package:vaani/features/billing/screens/billing_screen.dart';
+import 'package:vaani/features/billing/widgets/payment_bottom_sheet.dart';
 import 'package:vaani/features/customers/repositories/customer_repository.dart';
 import 'package:vaani/features/inventory/repositories/item_repository.dart';
 import 'package:vaani/features/subscription/repositories/subscription_repository.dart';
 import 'package:vaani/features/subscription/services/subscription_api_client.dart';
 import 'package:vaani/l10n/generated/app_localizations.dart';
+import 'package:vaani/shared/models/customer.dart';
 import 'package:vaani/shared/models/item.dart';
 
 /// UX-2: the real New Bill screen on a real in-memory database.
@@ -64,7 +66,7 @@ void main() {
   });
 
   Future<void> pumpBill(WidgetTester tester,
-      {bool dark = false, String lang = 'en', double scale = 1.0, double w = 360, double h = 800}) async {
+      {bool dark = false, String lang = 'en', double scale = 1.0, double w = 360, double h = 800, bool withPhoneInsets = false}) async {
     tester.view.physicalSize = Size(w, h);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -75,7 +77,15 @@ void main() {
           body: Center(child: ElevatedButton(onPressed: () => context.push('/billing'), child: const Text('open bill'))),
         ),
       ),
-      GoRoute(path: '/billing', builder: (_, __) => const BillingScreen()),
+      GoRoute(
+        path: '/billing',
+        builder: (_, __) => withPhoneInsets
+            ? const Scaffold(
+                body: BillingScreen(),
+                bottomNavigationBar: SizedBox(height: 92),
+              )
+            : const BillingScreen(),
+      ),
       GoRoute(path: '/home', builder: (_, __) => const Scaffold(body: Text('home'))),
     ]);
     await tester.pumpWidget(UncontrolledProviderScope(
@@ -94,7 +104,10 @@ void main() {
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         builder: (context, c) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+          data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(scale),
+              padding: withPhoneInsets ? const EdgeInsets.only(top: 24) : null,
+            ),
           child: c!,
         ),
       ),
@@ -113,6 +126,98 @@ void main() {
     expect(find.textContaining('97'), findsOneWidget);
   });
 
+  testWidgets('checkout and New Bill keep the same customer after switching',
+      (tester) async {
+    final now = DateTime.now();
+    final customers = getIt<CustomerRepository>();
+    await tester.runAsync(() async {
+      for (final (name, due) in [('First Customer', 5.0), ('Second Customer', 8.0)]) {
+        await customers.insertCustomer(Customer(
+          shopId: 1, name: name, totalOutstanding: due, createdAt: now, updatedAt: now,
+        ));
+      }
+    });
+    await pumpBill(tester, w: 320, h: 720);
+    expect(tester.widget<TextField>(find.byType(TextField)).decoration!.filled, false);
+
+    Future<void> tapAndLoad(Finder target, Finder result) async {
+      await tester.tap(target);
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+        await tester.pump(const Duration(milliseconds: 80));
+        if (result.hitTestable().evaluate().isNotEmpty) break;
+      }
+      await tester.pumpAndSettle();
+      expect(result, findsOneWidget);
+    }
+
+    final sheet = find.byType(PaymentBottomSheet);
+    final receiveField = find.descendant(of: sheet, matching: find.byType(TextFormField));
+    await tapAndLoad(find.text('Walk-in'), find.text('First Customer'));
+    await tester.tap(find.text('First Customer'));
+    await tester.pumpAndSettle();
+    expect(find.text('First Customer'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Add').first);
+    await tester.pump();
+    final checkout = find.widgetWithText(FilledButton, 'Pay ₹30.00');
+    await tapAndLoad(checkout, sheet);
+    expect(tester.widget<TextFormField>(receiveField).controller!.text, '35.00');
+    expect(tester.getCenter(receiveField).dy,
+        closeTo(tester.getCenter(find.text('Receive Amount')).dy, 1));
+    expect(tester.getSize(receiveField).height, greaterThanOrEqualTo(48));
+
+    final search = find.widgetWithText(TextField, 'Search customer...');
+    await tapAndLoad(find.text('Change'), search);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    await tester.enterText(search, 'Second');
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(find.text('Second Customer')).dy, lessThan(440));
+    await tester.tap(find.text('Second Customer'));
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(receiveField).controller!.text, '38.00');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Second Customer'), findsOneWidget);
+    expect(container.read(cartProvider).length, 1);
+    await tapAndLoad(checkout, sheet);
+    expect(tester.widget<TextFormField>(receiveField).controller!.text, '38.00');
+  });
+
+  testWidgets('six cards and their Add targets fit above the footer on a 360 ? 780 phone',
+      (tester) async {
+    await tester.runAsync(() async {
+      final repository = getIt<ItemRepository>();
+      final now = DateTime.now();
+      for (var i = 0; i < 4; i++) {
+        await repository.insertItem(Item(
+          shopId: 1, name: 'Product $i', category: 'Grocery', sellingPrice: 25,
+          stockQuantity: 10, createdAt: now, updatedAt: now,
+        ));
+      }
+    });
+    await pumpBill(tester, h: 780, withPhoneInsets: true);
+    final grid = find.byType(GridView);
+    final cards = find.byType(ItemGridCard);
+    final viewport = tester.getRect(grid);
+    expect(cards, findsNWidgets(6));
+    for (var i = 0; i < 6; i++) {
+      final card = cards.at(i);
+      final rect = tester.getRect(card);
+      final add = find.descendant(of: card, matching: find.widgetWithText(FilledButton, 'Add'));
+      expect(rect.top, greaterThanOrEqualTo(viewport.top));
+      expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
+      expect(tester.getSize(add).height, greaterThanOrEqualTo(48));
+      if (i.isOdd) {
+        expect(rect.top, tester.getTopLeft(cards.at(i - 1)).dy);
+        expect(rect.left, greaterThan(tester.getTopLeft(cards.at(i - 1)).dx));
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Add puts the item in the cart; stepper then controls it; bar shows the total', (tester) async {
     await pumpBill(tester);
     await tester.tap(find.widgetWithText(FilledButton, 'Add').first);
@@ -122,9 +227,25 @@ void main() {
     await tester.pump();
     expect(container.read(cartProvider).first.quantity, 2);
     expect(find.textContaining('60'), findsWidgets); // 2 x 30 in the bottom bar
+    expect(find.text('1 item \u00B7 2 units'), findsOneWidget);
+    final amount = find.text('₹60.00');
+    final pay = find.widgetWithText(FilledButton, 'Pay ₹60.00');
+    expect(tester.getTopRight(amount).dx, closeTo(tester.getTopRight(pay).dx, 0.1));
+
+    final discount = find.widgetWithText(OutlinedButton, 'Add Discount');
+    final tax = find.widgetWithText(OutlinedButton, 'Tax: ₹0.00');
+    expect(tester.getSize(discount).width, closeTo(tester.getSize(tax).width, 0.1));
+    final paymentModes = ['Cash', 'UPI', 'Card', 'Credit'].map(
+      (label) => find.ancestor(of: find.text(label), matching: find.byType(InkWell)).first,
+    );
+    for (final mode in paymentModes) {
+      expect(tester.getSize(mode).width, closeTo(tester.getSize(paymentModes.first).width, 0.1));
+      expect(tester.getSize(mode).height, greaterThanOrEqualTo(48));
+    }
     await tester.tap(find.bySemanticsLabel(RegExp('Decrease quantity of')).first);
     await tester.pump();
     expect(container.read(cartProvider).first.quantity, 1);
+    expect(find.text('1 item \u00B7 1 unit'), findsOneWidget);
   });
 
   testWidgets('Grid/List choice persists across visits', (tester) async {

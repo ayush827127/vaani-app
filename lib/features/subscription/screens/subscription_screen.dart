@@ -134,6 +134,8 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     try {
       await getIt<SubscriptionRepository>().switchToFreePlan(plan.id);
       if (!mounted) return;
+      await ref.read(subscriptionProvider.notifier).reloadFromCache();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(context.l10n.planSwitchSuccess(plan.name)),
         backgroundColor: AppColors.success,
@@ -154,6 +156,8 @@ class _SubscriptionScreenState extends ConsumerState<SubscriptionScreen> {
     setState(() => _startingTrial = true);
     try {
       await getIt<SubscriptionRepository>().startTrial();
+      if (!mounted) return;
+      await ref.read(subscriptionProvider.notifier).reloadFromCache();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(context.l10n.planTrialStarted),

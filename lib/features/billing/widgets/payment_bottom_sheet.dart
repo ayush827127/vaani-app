@@ -41,6 +41,7 @@ void showPaymentSheet({
   double taxOverrideValue = 0,
   required String initialPaymentMode,
   Customer? initialCustomer,
+  ValueChanged<Customer>? onCustomerChanged,
   required VoidCallback onSuccess,
 }) {
   showModalBottomSheet(
@@ -62,6 +63,7 @@ void showPaymentSheet({
       taxOverrideValue: taxOverrideValue,
       initialPaymentMode: initialPaymentMode,
       initialCustomer: initialCustomer,
+      onCustomerChanged: onCustomerChanged,
       onSuccess: onSuccess,
     ),
   );
@@ -82,6 +84,7 @@ class PaymentBottomSheet extends StatefulWidget {
   final double taxOverrideValue;
   final String initialPaymentMode;
   final Customer? initialCustomer;
+  final ValueChanged<Customer>? onCustomerChanged;
   final VoidCallback onSuccess;
 
   const PaymentBottomSheet({
@@ -98,6 +101,7 @@ class PaymentBottomSheet extends StatefulWidget {
     this.taxOverrideValue = 0,
     required this.initialPaymentMode,
     this.initialCustomer,
+    this.onCustomerChanged,
     required this.onSuccess,
   });
 
@@ -253,16 +257,20 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => _CustomerPickerSheet(customers: customers),
+      builder: (_) => _CustomerPickerSheet(
+        customers: customers,
+        selectedCustomerId: _customer?.id,
+      ),
     );
 
-    if (selected != null) {
+    if (mounted && selected != null) {
       setState(() {
         _customer = selected;
         _walkInPartialWarning = false;
         _applyAdvance = true;
       });
       _resetReceivedDefault();
+      widget.onCustomerChanged?.call(selected);
     }
   }
 
@@ -501,55 +509,57 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
           color: isDark ? const Color(0xFF1E1B3A) : AppColors.scaffoldLight,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: EdgeInsets.fromLTRB(20, 12, 20, pad > 0 ? pad + 8 : 20),
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.92),
+        padding: EdgeInsets.fromLTRB(16, 10, 16, pad + 12),
+        constraints:
+            BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.92),
         child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Drag handle
-            Container(
-              width: 40, height: 4,
-              decoration: BoxDecoration(
-                color: c.surfaceBorder,
-                borderRadius: BorderRadius.circular(2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Drag handle
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.surfaceBorder,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 6),
 
-            // Header
-            _buildHeader(),
-            const SizedBox(height: 16),
+              // Header
+              _buildHeader(),
+              const SizedBox(height: 10),
 
-            // Amount section
-            _buildAmountSection(),
-            const SizedBox(height: 16),
+              // Amount section
+              _buildAmountSection(),
+              const SizedBox(height: 10),
 
-            // Payment method
-            _buildMethodChips(),
+              // Payment method
+              _buildMethodChips(),
 
-            // Cash counter: exact cash + change to return
-            if (_method == 'cash') ...[
-              const SizedBox(height: 14),
-              _buildCashSection(),
+              // Cash counter: exact cash + change to return
+              if (_method == 'cash') ...[
+                const SizedBox(height: 10),
+                _buildCashSection(),
+              ],
+
+              // Mixed split fields
+              if (_method == 'mixed') ...[
+                const SizedBox(height: 10),
+                _buildMixedFields(),
+              ],
+
+              // Walk-in partial warning
+              if (_walkInPartialWarning) ...[
+                const SizedBox(height: 10),
+                _buildPartialWarning(),
+              ],
+
+              const SizedBox(height: 10),
+              _buildGenerateButton(),
             ],
-
-            // Mixed split fields
-            if (_method == 'mixed') ...[
-              const SizedBox(height: 14),
-              _buildMixedFields(),
-            ],
-
-            // Walk-in partial warning
-            if (_walkInPartialWarning) ...[
-              const SizedBox(height: 12),
-              _buildPartialWarning(),
-            ],
-
-            const SizedBox(height: 20),
-            _buildGenerateButton(),
-          ],
-        ),
+          ),
         ),
       ),
     );
@@ -564,7 +574,8 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     if (payableP <= 0) return const SizedBox.shrink();
     final tendered = double.tryParse(_tenderedCtrl.text.replaceAll(',', ''));
     final cash = CashChange(
-        payableP: payableP, tenderedP: tendered == null ? null : Money.toPaise(tendered));
+        payableP: payableP,
+        tenderedP: tendered == null ? null : Money.toPaise(tendered));
 
     String? line;
     Color? lineColor;
@@ -573,10 +584,12 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
         line = l10n.cashExactMatch;
         lineColor = c.success;
       } else if (cash.changeP > 0) {
-        line = l10n.cashChangeDue(AppFormatters.formatCurrency(Money.fromPaise(cash.changeP)));
+        line = l10n.cashChangeDue(
+            AppFormatters.formatCurrency(Money.fromPaise(cash.changeP)));
         lineColor = c.brand;
       } else {
-        line = l10n.cashShortBy(AppFormatters.formatCurrency(Money.fromPaise(cash.shortP)));
+        line = l10n.cashShortBy(
+            AppFormatters.formatCurrency(Money.fromPaise(cash.shortP)));
         lineColor = c.danger;
       }
     }
@@ -585,24 +598,28 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
-          spacing: 10,
-          runSpacing: 8,
+          spacing: 8,
+          runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                   minimumSize: const Size(48, 48), foregroundColor: c.brand),
-              onPressed: () => setState(
-                  () => _tenderedCtrl.text = Money.fromPaise(payableP).toStringAsFixed(2)),
+              onPressed: () => setState(() => _tenderedCtrl.text =
+                  Money.fromPaise(payableP).toStringAsFixed(2)),
               icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
               label: Text(l10n.cashExact),
             ),
             ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 150, maxWidth: 220, minHeight: 48),
+              constraints: const BoxConstraints(
+                  minWidth: 150, maxWidth: 220, minHeight: 48),
               child: TextField(
                 controller: _tenderedCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))
+                ],
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: l10n.cashGivenLabel,
@@ -614,11 +631,14 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
           ],
         ),
         if (line != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Semantics(
             liveRegion: true,
             child: Text(line,
-                style: TextStyle(color: lineColor, fontSize: 16, fontWeight: FontWeight.w700)),
+                style: TextStyle(
+                    color: lineColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700)),
           ),
         ],
       ],
@@ -637,13 +657,14 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(l10n.payment,
-                  style: TextStyle(color: c.textHint, fontSize: 12, letterSpacing: 0.8)),
+                  style: TextStyle(
+                      color: c.textHint, fontSize: 12, letterSpacing: 0.8)),
               const SizedBox(height: 2),
               Text(
                 _isWalkIn ? l10n.walkInCustomer : _customer!.name,
                 style: TextStyle(
                     color: c.textPrimary,
-                    fontSize: 18,
+                    fontSize: 17,
                     fontWeight: FontWeight.bold,
                     fontFamily: 'Poppins'),
               ),
@@ -656,38 +677,48 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
           ),
         ),
         // Change customer button
-        InkWell(
-          onTap: _pickCustomer,
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-              color: AppColors.primaryLight.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.primaryLight.withValues(alpha: 0.3)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  _isWalkIn ? Icons.person_add_rounded : Icons.swap_horiz_rounded,
-                  color: AppColors.primaryLight,
-                  size: 14,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  _isWalkIn ? l10n.addCustomer : l10n.change,
-                  style: const TextStyle(
-                      color: AppColors.primaryLight,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-        ),
+        const SizedBox(width: 8),
+        Flexible(
+            child: Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: InkWell(
+                  onTap: _pickCustomer,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    constraints:
+                        const BoxConstraints(minHeight: 48, minWidth: 48),
+                    alignment: Alignment.center,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryLight.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: AppColors.primaryLight.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _isWalkIn
+                              ? Icons.person_add_rounded
+                              : Icons.swap_horiz_rounded,
+                          color: AppColors.primaryLight,
+                          size: 14,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                            child: Text(
+                          _isWalkIn ? l10n.addCustomer : l10n.change,
+                          style: const TextStyle(
+                              color: AppColors.primaryLight,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600),
+                        )),
+                      ],
+                    ),
+                  ),
+                ))),
       ],
     );
   }
@@ -699,49 +730,54 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     final l10n = context.l10n;
     final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: GestureDetector(
-        onTap: () {
-          setState(() => _applyAdvance = !_applyAdvance);
-          _resetReceivedDefault();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: _applyAdvance
-                ? c.success.withValues(alpha: 0.12)
-                : c.divider.withValues(alpha: 0.5),
+      padding: const EdgeInsets.only(top: 4),
+      child: Semantics(
+          checked: _applyAdvance,
+          child: InkWell(
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
+            onTap: () {
+              setState(() => _applyAdvance = !_applyAdvance);
+              _resetReceivedDefault();
+            },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
                 color: _applyAdvance
-                    ? c.success.withValues(alpha: 0.35)
-                    : c.surfaceBorder),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                _applyAdvance
-                    ? Icons.check_box_rounded
-                    : Icons.check_box_outline_blank_rounded,
-                color: _applyAdvance ? c.success : c.textHint,
-                size: 18,
+                    ? c.success.withValues(alpha: 0.12)
+                    : c.divider.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                    color: _applyAdvance
+                        ? c.success.withValues(alpha: 0.35)
+                        : c.surfaceBorder),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  l10n.applyAdvance(AppFormatters.formatCurrency(_advanceApplied > 0
-                      ? _advanceApplied
-                      : _customer!.advanceBalance)),
-                  style: TextStyle(
-                      color: _applyAdvance ? c.success : c.textHint,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500),
-                ),
+              child: Row(
+                children: [
+                  Icon(
+                    _applyAdvance
+                        ? Icons.check_box_rounded
+                        : Icons.check_box_outline_blank_rounded,
+                    color: _applyAdvance ? c.success : c.textHint,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.applyAdvance(AppFormatters.formatCurrency(
+                          _advanceApplied > 0
+                              ? _advanceApplied
+                              : _customer!.advanceBalance)),
+                      style: TextStyle(
+                          color: _applyAdvance ? c.success : c.textHint,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-      ),
+            ),
+          )),
     );
   }
 
@@ -755,22 +791,24 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.08),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.primaryLight.withValues(alpha: 0.2)),
+              border: Border.all(
+                  color: AppColors.primaryLight.withValues(alpha: 0.2)),
             ),
             child: Column(
               children: [
                 Text(l10n.totalAmount,
                     style: TextStyle(color: c.textSecondary, fontSize: 13)),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   AppFormatters.formatCurrency(widget.grandTotal),
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                       color: AppColors.primaryLight,
-                      fontSize: 36,
+                      fontSize: 29,
                       fontWeight: FontWeight.bold,
                       fontFamily: 'Poppins'),
                 ),
@@ -809,29 +847,42 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
           value: AppFormatters.formatCurrency(widget.grandTotal),
           valueColor: c.textPrimary,
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 2),
         Row(
           children: [
-            Text(l10n.previousDue,
-                style: TextStyle(color: c.textSecondary, fontSize: 14)),
-            const SizedBox(width: 4),
-            Tooltip(
-              message: l10n.previousDueInfo,
-              triggerMode: TooltipTriggerMode.tap,
-              showDuration: const Duration(seconds: 3),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Icon(Icons.info_outline_rounded, size: 16, color: c.textHint),
+            Expanded(
+              child: Tooltip(
+                message: l10n.previousDueInfo,
+                triggerMode: TooltipTriggerMode.tap,
+                showDuration: const Duration(seconds: 3),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(
+                    children: [
+                      Flexible(
+                          child: Text(l10n.previousDue,
+                              style: TextStyle(
+                                  color: c.textSecondary, fontSize: 13))),
+                      const SizedBox(width: 4),
+                      Icon(Icons.info_outline_rounded,
+                          size: 15, color: c.textSecondary),
+                    ],
+                  ),
+                ),
               ),
             ),
-            const Spacer(),
-            Text(
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(
               AppFormatters.formatCurrency(_previousDue),
+              textAlign: TextAlign.end,
               style: TextStyle(
-                  color: _previousDue > 0 ? const Color(0xFFFF6B00) : c.textPrimary,
-                  fontSize: 15,
+                  color: _previousDue > 0
+                      ? const Color(0xFFFF6B00)
+                      : c.textPrimary,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600),
-            ),
+            )),
           ],
         ),
 
@@ -839,7 +890,7 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
         if (_customer!.advanceBalance > 0) ...[
           _buildAdvanceToggle(),
           if (_advanceApplied > 0) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             _AmountRow(
               label: l10n.advanceApplied,
               value: '− ${AppFormatters.formatCurrency(_advanceApplied)}',
@@ -848,48 +899,67 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
           ],
         ],
 
-        const SizedBox(height: 14),
+        const SizedBox(height: 6),
 
         // Receive Amount (editable, pre-filled with Current Bill + Previous Due)
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: 6,
+        Row(
           children: [
-            Text(l10n.receiveAmount,
-                style: TextStyle(color: c.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
-            ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 150, maxWidth: 190, minHeight: 48),
-              child: TextFormField(
-                controller: _receivedCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                textAlign: TextAlign.right,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
-                ],
-                style: TextStyle(
-                    color: c.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
-                decoration: InputDecoration(
-                  prefixText: '₹ ',
-                  prefixStyle: TextStyle(color: c.textSecondary, fontSize: 14),
-                  filled: true,
-                  fillColor: c.surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: isDark ? BorderSide.none : BorderSide(color: c.inputBorder),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: AppColors.primaryLight.withValues(alpha: 0.6)),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                ),
-                onChanged: (_) => setState(() {}),
+            Expanded(
+              child: ExcludeSemantics(
+                child: Text(l10n.receiveAmount,
+                    style: TextStyle(
+                        color: c.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600)),
               ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Semantics(
+                  label: l10n.receiveAmount,
+                  child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: TextFormField(
+                        controller: _receivedCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        textAlign: TextAlign.end,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d{0,2}')),
+                        ],
+                        style: TextStyle(
+                            color: c.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          prefixText: '₹ ',
+                          prefixStyle:
+                              TextStyle(color: c.textSecondary, fontSize: 14),
+                          filled: true,
+                          fillColor: c.surface,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: isDark
+                                ? BorderSide.none
+                                : BorderSide(color: c.inputBorder),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                            borderSide: BorderSide(
+                                color: AppColors.primaryLight
+                                    .withValues(alpha: 0.6)),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 8),
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ))),
             ),
           ],
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 4),
 
         // One result line: Remaining Due / Advance Balance.
         _AmountRow(
@@ -917,10 +987,11 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(l10n.paymentMethod,
-            style: TextStyle(color: c.textSecondary, fontSize: 12, letterSpacing: 0.5)),
-        const SizedBox(height: 10),
+            style: TextStyle(
+                color: c.textSecondary, fontSize: 12, letterSpacing: 0.5)),
+        const SizedBox(height: 4),
         LayoutBuilder(builder: (context, box) {
-          final cols = big ? 2 : 4;
+          final cols = big || box.maxWidth < 240 ? 2 : 4;
           const gap = 6.0;
           final w = (box.maxWidth - gap * (cols - 1)) / cols;
           return Wrap(
@@ -934,48 +1005,46 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
                 child: Semantics(
                   button: true,
                   selected: active,
-                  label: label,
-                  child: ExcludeSemantics(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => setState(() {
-                        _method = id;
-                        // Pre-fill mixed cash field with total for convenience
-                        if (id == 'mixed' && _cashCtrl.text.isEmpty) {
-                          _cashCtrl.text = _mixedTarget.toStringAsFixed(2);
-                        }
-                      }),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        constraints: const BoxConstraints(minHeight: 56),
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: active
-                              ? c.brand
-                              : (isDark ? const Color(0xFF2A2750) : c.divider),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: active ? c.brand : c.surfaceBorder),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(icon,
-                                size: 20, color: active ? Colors.white : c.textSecondary),
-                            const SizedBox(height: 4),
-                            Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: active ? Colors.white : c.textSecondary,
-                              ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() {
+                      _method = id;
+                      // Pre-fill mixed cash field with total for convenience
+                      if (id == 'mixed' && _cashCtrl.text.isEmpty) {
+                        _cashCtrl.text = _mixedTarget.toStringAsFixed(2);
+                      }
+                    }),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      constraints: const BoxConstraints(minHeight: 52),
+                      padding: const EdgeInsets.symmetric(
+                          vertical: 4, horizontal: 2),
+                      decoration: BoxDecoration(
+                        color: active
+                            ? c.brand
+                            : (isDark ? const Color(0xFF2A2750) : c.divider),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: active ? c.brand : c.surfaceBorder),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(icon,
+                              size: 16,
+                              color: active ? Colors.white : c.textSecondary),
+                          const SizedBox(height: 2),
+                          Text(
+                            label,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: active ? Colors.white : c.textSecondary,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -992,7 +1061,7 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     final c = context.colors;
     final l10n = context.l10n;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: BorderRadius.circular(14),
@@ -1000,13 +1069,22 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       ),
       child: Column(
         children: [
-          _MixedRow(label: l10n.cash, ctrl: _cashCtrl, onChanged: () => setState(() {})),
-          const SizedBox(height: 10),
-          _MixedRow(label: l10n.upi, ctrl: _upiCtrl, onChanged: () => setState(() {})),
-          const SizedBox(height: 10),
-          _MixedRow(label: l10n.card, ctrl: _cardCtrl, onChanged: () => setState(() {})),
+          _MixedRow(
+              label: l10n.cash,
+              ctrl: _cashCtrl,
+              onChanged: () => setState(() {})),
+          const SizedBox(height: 4),
+          _MixedRow(
+              label: l10n.upi,
+              ctrl: _upiCtrl,
+              onChanged: () => setState(() {})),
+          const SizedBox(height: 4),
+          _MixedRow(
+              label: l10n.card,
+              ctrl: _cardCtrl,
+              onChanged: () => setState(() {})),
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Divider(color: c.divider, height: 1),
           ),
           Row(
@@ -1025,7 +1103,9 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
                   ),
                   const SizedBox(width: 6),
                   Icon(
-                    _mixedIsValid ? Icons.check_circle_rounded : Icons.cancel_rounded,
+                    _mixedIsValid
+                        ? Icons.check_circle_rounded
+                        : Icons.cancel_rounded,
                     color: _mixedIsValid ? c.success : c.danger,
                     size: 16,
                   ),
@@ -1037,7 +1117,8 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
             const SizedBox(height: 4),
             Text(
               l10n.needMoreOrLess(
-                  AppFormatters.formatCurrency((_mixedTarget - _mixedTotal).abs()),
+                  AppFormatters.formatCurrency(
+                      (_mixedTarget - _mixedTotal).abs()),
                   _mixedTotal < _mixedTarget ? l10n.more : l10n.less),
               style: TextStyle(color: c.danger, fontSize: 11),
             ),
@@ -1051,7 +1132,7 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     final c = context.colors;
     final l10n = context.l10n;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: c.danger.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
@@ -1067,12 +1148,15 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
               Expanded(
                 child: Text(
                   l10n.partialPaymentRequiresCustomer,
-                  style: TextStyle(color: c.danger, fontSize: 13, fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                      color: c.danger,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 6),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
@@ -1081,8 +1165,11 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
               label: Text(l10n.selectCustomer),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppColors.primaryLight,
-                side: BorderSide(color: AppColors.primaryLight.withValues(alpha: 0.5)),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                minimumSize: const Size(48, 48),
+                side: BorderSide(
+                    color: AppColors.primaryLight.withValues(alpha: 0.5)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
                 padding: const EdgeInsets.symmetric(vertical: 10),
               ),
             ),
@@ -1102,18 +1189,20 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
     Widget processing() => const SizedBox(
           width: 24,
           height: 24,
-          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+          child:
+              CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
         );
 
     final save = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: const BoxConstraints(minHeight: 52),
       child: FilledButton(
         onPressed: canProceed ? () => _generateBill() : null,
         style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(56),
+          minimumSize: const Size.fromHeight(52),
           backgroundColor: _success ? c.success : AppColors.primaryLight,
           disabledBackgroundColor: _success ? c.success : c.divider,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 300),
@@ -1124,12 +1213,15 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
                       key: const ValueKey('success'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.check_circle_rounded, color: Colors.white),
+                        const Icon(Icons.check_circle_rounded,
+                            color: Colors.white),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(l10n.billGenerated,
                               style: const TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white)),
                         ),
                       ],
                     )
@@ -1137,14 +1229,18 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
                       key: const ValueKey('generate'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.receipt_long_rounded, color: Colors.white, size: 20),
+                        const Icon(Icons.receipt_long_rounded,
+                            color: Colors.white, size: 20),
                         const SizedBox(width: 8),
                         Flexible(
                           child: Text(
-                            l10n.payAndSave(AppFormatters.formatCurrency(_receivedFromCustomer)),
+                            l10n.payAndSave(AppFormatters.formatCurrency(
+                                _receivedFromCustomer)),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white),
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white),
                           ),
                         ),
                       ],
@@ -1159,18 +1255,20 @@ class _PaymentBottomSheetState extends State<PaymentBottomSheet>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         save,
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         OutlinedButton.icon(
           onPressed: canProceed ? () => _generateBill(printAfter: true) : null,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(56),
+            minimumSize: const Size.fromHeight(52),
             foregroundColor: c.brand,
             side: BorderSide(color: c.brand, width: 1.5),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
           icon: const Icon(Icons.print_rounded, size: 20),
           label: Text(l10n.payAndPrint,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+              style:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
         ),
       ],
     );
@@ -1183,18 +1281,24 @@ class _AmountRow extends StatelessWidget {
   final String label;
   final String value;
   final Color valueColor;
-  const _AmountRow({required this.label, required this.value, required this.valueColor});
+  const _AmountRow(
+      {required this.label, required this.value, required this.valueColor});
 
   @override
   Widget build(BuildContext context) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: TextStyle(color: context.colors.textSecondary, fontSize: 14)),
-          Text(value,
-              style: TextStyle(
-                  color: valueColor,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600)),
+          Expanded(
+              child: Text(label,
+                  style: TextStyle(
+                      color: context.colors.textSecondary, fontSize: 13))),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(value,
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                      color: valueColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600))),
         ],
       );
 }
@@ -1203,44 +1307,54 @@ class _MixedRow extends StatelessWidget {
   final String label;
   final TextEditingController ctrl;
   final VoidCallback onChanged;
-  const _MixedRow({required this.label, required this.ctrl, required this.onChanged});
+  const _MixedRow(
+      {required this.label, required this.ctrl, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
-        children: [
-          SizedBox(
-            width: 44,
-            child: Text(label,
-                style: TextStyle(color: c.textSecondary, fontSize: 13)),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: TextFormField(
-              controller: ctrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              textAlign: TextAlign.right,
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
-              ],
-              style: TextStyle(color: c.textPrimary, fontSize: 14),
-              decoration: InputDecoration(
-                prefixText: '₹ ',
-                prefixStyle: TextStyle(color: c.textHint, fontSize: 13),
-                filled: true,
-                fillColor: isDark ? const Color(0xFF1E1B3A) : Theme.of(context).scaffoldBackgroundColor,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: isDark ? BorderSide.none : BorderSide(color: c.inputBorder)),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              ),
-              onChanged: (_) => onChanged(),
-            ),
-          ),
-        ],
-      );
+      children: [
+        Expanded(
+          child: Text(label,
+              style: TextStyle(color: c.textSecondary, fontSize: 13)),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 3,
+          child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: TextFormField(
+                controller: ctrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                textAlign: TextAlign.right,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}')),
+                ],
+                style: TextStyle(color: c.textPrimary, fontSize: 14),
+                decoration: InputDecoration(
+                  isDense: true,
+                  prefixText: '₹ ',
+                  prefixStyle: TextStyle(color: c.textHint, fontSize: 13),
+                  filled: true,
+                  fillColor: isDark
+                      ? const Color(0xFF1E1B3A)
+                      : Theme.of(context).scaffoldBackgroundColor,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: isDark
+                          ? BorderSide.none
+                          : BorderSide(color: c.inputBorder)),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                ),
+                onChanged: (_) => onChanged(),
+              )),
+        ),
+      ],
+    );
   }
 }
 
@@ -1248,7 +1362,9 @@ class _MixedRow extends StatelessWidget {
 
 class _CustomerPickerSheet extends StatefulWidget {
   final List<Customer> customers;
-  const _CustomerPickerSheet({required this.customers});
+  final int? selectedCustomerId;
+  const _CustomerPickerSheet(
+      {required this.customers, this.selectedCustomerId});
 
   @override
   State<_CustomerPickerSheet> createState() => _CustomerPickerSheetState();
@@ -1267,9 +1383,11 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
       setState(() {
         _filtered = q.isEmpty
             ? widget.customers
-            : widget.customers.where((c) =>
-                c.name.toLowerCase().contains(q) ||
-                (c.phone?.contains(q) ?? false)).toList();
+            : widget.customers
+                .where((c) =>
+                    c.name.toLowerCase().contains(q) ||
+                    (c.phone?.contains(q) ?? false))
+                .toList();
       });
     });
   }
@@ -1284,74 +1402,106 @@ class _CustomerPickerSheetState extends State<_CustomerPickerSheet> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final l10n = context.l10n;
-    return DraggableScrollableSheet(
-      initialChildSize: 0.6,
-      minChildSize: 0.4,
-      maxChildSize: 0.9,
-      expand: false,
-      builder: (_, ctrl) => Column(
-        children: [
-          const SizedBox(height: 8),
-          Container(
-            width: 40, height: 4,
-            decoration: BoxDecoration(color: c.surfaceBorder, borderRadius: BorderRadius.circular(2)),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: TextField(
-              controller: _searchCtrl,
-              autofocus: true,
-              style: TextStyle(color: c.textPrimary),
-              decoration: InputDecoration(
-                hintText: l10n.searchCustomerHint,
-                hintStyle: TextStyle(color: c.textHint),
-                prefixIcon: Icon(Icons.search_rounded, color: c.textHint),
-                filled: true,
-                fillColor: Theme.of(context).scaffoldBackgroundColor,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none),
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
-              ),
-            ),
-          ),
-          Expanded(
-            child: _filtered.isEmpty
-                ? Center(
-                    child: Text(l10n.noCustomersFoundInSearch,
-                        style: TextStyle(color: c.textHint)))
-                : ListView.builder(
-                    controller: ctrl,
-                    itemCount: _filtered.length,
-                    itemBuilder: (_, i) {
-                      final cust = _filtered[i];
-                      return ListTile(
-                        leading: CustomerAvatar(customer: cust, size: 40, color: AppColors.primaryLight),
-                        title: Text(cust.name, style: TextStyle(color: c.textPrimary)),
-                        subtitle: cust.phone != null
-                            ? Text('+91 ${cust.phone}',
-                                style: TextStyle(color: c.textSecondary, fontSize: 12))
-                            : null,
-                        trailing: cust.totalOutstanding > 0
-                            ? Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFF6B00).withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  l10n.dueAmount(AppFormatters.formatCurrency(cust.totalOutstanding)),
-                                  style: const TextStyle(color: Color(0xFFFF8C00), fontSize: 11, fontWeight: FontWeight.w600),
-                                ),
-                              )
-                            : null,
-                        onTap: () => Navigator.pop(context, cust),
-                      );
-                    },
+    return AnimatedPadding(
+        duration: const Duration(milliseconds: 150),
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SafeArea(
+            top: false,
+            child: DraggableScrollableSheet(
+              initialChildSize: 0.7,
+              minChildSize: 0.4,
+              maxChildSize: 0.9,
+              expand: false,
+              builder: (_, ctrl) => Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: c.surfaceBorder,
+                        borderRadius: BorderRadius.circular(2)),
                   ),
-          ),
-        ],
-      ),
-    );
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 5),
+                    child: TextField(
+                      controller: _searchCtrl,
+                      autofocus: true,
+                      style: TextStyle(color: c.textPrimary, fontSize: 14),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: l10n.searchCustomerHint,
+                        hintStyle: TextStyle(color: c.textSecondary),
+                        prefixIcon: Icon(Icons.search_rounded,
+                            size: 18, color: c.textSecondary),
+                        filled: true,
+                        fillColor: c.surfaceAlt,
+                        enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: c.inputBorder)),
+                        focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: c.brand)),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: _filtered.isEmpty
+                        ? Center(
+                            child: Text(l10n.noCustomersFoundInSearch,
+                                style: TextStyle(color: c.textHint)))
+                        : ListView.builder(
+                            controller: ctrl,
+                            itemCount: _filtered.length,
+                            itemBuilder: (_, i) {
+                              final cust = _filtered[i];
+                              return ListTile(
+                                contentPadding:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                                selected: cust.id != null &&
+                                    cust.id == widget.selectedCustomerId,
+                                leading: CustomerAvatar(
+                                    customer: cust,
+                                    size: 32,
+                                    color: AppColors.primaryLight),
+                                title: Text(cust.name,
+                                    style: TextStyle(color: c.textPrimary)),
+                                subtitle: cust.phone != null
+                                    ? Text('+91 ${cust.phone}',
+                                        style: TextStyle(
+                                            color: c.textSecondary,
+                                            fontSize: 12))
+                                    : null,
+                                trailing: cust.totalOutstanding > 0
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFF6B00)
+                                              .withValues(alpha: 0.15),
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          l10n.dueAmount(
+                                              AppFormatters.formatCurrency(
+                                                  cust.totalOutstanding)),
+                                          style: const TextStyle(
+                                              color: Color(0xFFFF8C00),
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      )
+                                    : null,
+                                onTap: () => Navigator.pop(context, cust),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            )));
   }
 }

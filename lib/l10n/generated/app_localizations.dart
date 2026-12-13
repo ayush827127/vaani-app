@@ -725,7 +725,7 @@ abstract class AppLocalizations {
   /// No description provided for @upgradeToProTitle.
   ///
   /// In en, this message translates to:
-  /// **'Upgrade to VAANI Pro'**
+  /// **'Upgrade to Vaani Pro'**
   String get upgradeToProTitle;
 
   /// No description provided for @upgradeToProSubtitle.
@@ -739,6 +739,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View Plans'**
   String get viewPlansLabel;
+
+  /// No description provided for @homeViewBenefits.
+  ///
+  /// In en, this message translates to:
+  /// **'View Benefits'**
+  String get homeViewBenefits;
+
+  /// No description provided for @homeUpgradeNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Upgrade Now'**
+  String get homeUpgradeNow;
+
+  /// No description provided for @homeRenewPlan.
+  ///
+  /// In en, this message translates to:
+  /// **'Renew Plan'**
+  String get homeRenewPlan;
+
+  /// No description provided for @homePlanEndingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription ending soon'**
+  String get homePlanEndingSoon;
+
+  /// No description provided for @homePlanExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription expired'**
+  String get homePlanExpired;
+
+  /// No description provided for @homePlanTimeRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day remaining} other{{count} days remaining}}'**
+  String homePlanTimeRemaining(int count);
 
   /// No description provided for @noRecentActivityYet.
   ///
@@ -3673,6 +3709,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{{count} item} other{{count} items}}'**
   String itemCountLabel(int count);
+
+  /// No description provided for @unitCountLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unit} other{{count} units}}'**
+  String unitCountLabel(int count);
 
   /// No description provided for @outOfStockBadge.
   ///
