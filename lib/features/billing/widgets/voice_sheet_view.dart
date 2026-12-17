@@ -28,7 +28,7 @@ enum VoiceFailure { noSpeech, offline, notUnderstood, service, signIn }
 VoiceFailure classifyVoiceFailure(String? reason) {
   final r = (reason ?? '').toLowerCase();
   if (r.contains('[http-401]')) return VoiceFailure.signIn;
-  if (r.contains('[http-403]') || r.contains('[http-5')) {
+  if (r.contains('[http-403]') || r.contains('[http-429]') || r.contains('[http-5')) {
     return VoiceFailure.service;
   }
   if (r.contains('[empty-transcript]')) return VoiceFailure.noSpeech;

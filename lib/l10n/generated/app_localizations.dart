@@ -3059,8 +3059,8 @@ abstract class AppLocalizations {
   /// No description provided for @appFooter.
   ///
   /// In en, this message translates to:
-  /// **'Vaani AI Store Manager v1.0.0\n© 2024 Vaani Technologies'**
-  String get appFooter;
+  /// **'Vaani AI Store Manager v{version}\n© 2024 Vaani Technologies'**
+  String appFooter(String version);
 
   /// No description provided for @exportFailed.
   ///
@@ -4307,7 +4307,7 @@ abstract class AppLocalizations {
   /// No description provided for @voiceAccessibleFinish.
   ///
   /// In en, this message translates to:
-  /// **'Finish recording and review'**
+  /// **'Finish recording'**
   String get voiceAccessibleFinish;
 
   /// No description provided for @voiceAccessibleCancel.
@@ -4393,6 +4393,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your cart has not changed.'**
   String get voiceCartUnchanged;
+
+  /// No description provided for @voiceNeedsManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Not applied by voice, please change it on the bill'**
+  String get voiceNeedsManual;
 
   /// No description provided for @voicePermissionTitle.
   ///

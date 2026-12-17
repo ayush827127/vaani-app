@@ -1592,8 +1592,9 @@ class AppLocalizationsHi extends AppLocalizations {
   String get logoutConfirm => 'क्या आप वाकई लॉग आउट करना चाहते हैं?';
 
   @override
-  String get appFooter =>
-      'वाणी AI स्टोर मैनेजर v1.0.0\n© 2024 वाणी टेक्नोलॉजीज़';
+  String appFooter(String version) {
+    return 'वाणी AI स्टोर मैनेजर v$version\n© 2024 वाणी टेक्नोलॉजीज़';
+  }
 
   @override
   String exportFailed(String error) {
@@ -2330,7 +2331,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get voiceAccessibleStart => 'दबाकर रखे बिना रिकॉर्डिंग शुरू करें';
 
   @override
-  String get voiceAccessibleFinish => 'रिकॉर्डिंग खत्म करें और समीक्षा करें';
+  String get voiceAccessibleFinish => 'रिकॉर्डिंग खत्म करें';
 
   @override
   String get voiceAccessibleCancel => 'रिकॉर्डिंग रद्द करें';
@@ -2378,6 +2379,10 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get voiceCartUnchanged => 'आपका कार्ट बदला नहीं गया है।';
+
+  @override
+  String get voiceNeedsManual =>
+      'आवाज़ से लागू नहीं किया गया, कृपया बिल पर बदलें';
 
   @override
   String get voicePermissionTitle => 'माइक्रोफ़ोन की अनुमति बंद है';

@@ -211,6 +211,7 @@ void main() {
       final actions = switch (requests) {
         2 => '[{"action":"set_quantity","item":"Green Laser","quantity":3}]',
         3 => '[{"action":"increase_quantity","item":"Green Laser","quantity":1}]',
+        5 => '[{"action":"unknown_item","item":"Atta"}]',
         _ => '[{"action":"remove_item","item":"Green Laser Light"}]',
       };
       return Future.value(http.Response(jsonEncode({'data': {'text': actions}}), 200));
@@ -241,8 +242,16 @@ void main() {
     expect(scope.read(cartProvider).single.lineTotal, 500);
     expect(scope.read(voiceActivityProvider), isNull);
     expect(find.byType(VoiceSheetView), findsNothing);
+    Future<void> clearMessages() async {
+      tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).clearSnackBars();
+      await tester.pumpAndSettle();
+    }
+    await clearMessages();
     submit('Three green laser');
     await tester.pumpAndSettle();
+    // Understood but held back: must not claim it was not understood.
+    expect(find.textContaining('Not applied by voice'), findsOneWidget);
+    expect(find.textContaining("couldn't understand"), findsNothing);
     expect(scope.read(cartProvider).single.quantity, 2);
     expect(find.byType(VoiceSheetView), findsNothing);
     submit('Increase green laser by one');
@@ -253,7 +262,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(scope.read(cartProvider).single.quantity, 3);
     expect(find.byType(BottomSheet), findsNothing);
-    expect(requests, 4);
+    await clearMessages();
+    submit('Two atta');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Couldn\'t match "Atta"'), findsOneWidget);
+    expect(scope.read(cartProvider).single.quantity, 3);
+    expect(requests, 5);
+  });
+
+  test('a rate-limited parse is reported as unavailable, not misunderstood', () {
+    expect(classifyVoiceFailure('[http-429] Rate limit exceeded.'), VoiceFailure.service);
   });
 
   testWidgets('release while mic startup awaits permission shows no no-speech alert', (tester) async {
@@ -309,7 +327,7 @@ void main() {
     action('Start recording without holding')();
     await tester.pump();
     speech.attempt.result('two pens', isFinal: true);
-    action('Finish recording and review')();
+    action('Finish recording')();
     await tester.pump();
     expect(results, ['two pens']);
     action('Start recording without holding')();

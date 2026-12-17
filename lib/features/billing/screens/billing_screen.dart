@@ -492,7 +492,7 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
           !identical(cart, ref.read(cartProvider)) ||
           !identical(billingContext.items, _allItems) ||
           voiceRequiresConfirmation(result.actions, cart, _allItems)) {
-        _showVoiceFailure(VoiceFailure.notUnderstood);
+        _showVoiceNotApplied(result.actions);
       } else {
         _executeVoiceActions(result.actions, entry.trace);
       }
@@ -512,6 +512,20 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       content: Text('${voiceFailureMessage(l10n, failure)} ${l10n.voiceCartUnchanged}'),
       action: onRetry == null ? null : SnackBarAction(label: l10n.voiceRetry, onPressed: onRetry),
     ));
+  }
+
+  /// A parsed command that was held back: say why, without claiming it was
+  /// not understood when it was.
+  void _showVoiceNotApplied(List<VoiceAction> actions) {
+    final l10n = context.l10n;
+    final unmatched = actions.whereType<UnknownItemAction>().firstOrNull;
+    final reason = unmatched != null
+        ? l10n.voiceUnmatched(unmatched.rawName)
+        : actions.any((a) => a is UnknownAction)
+            ? l10n.voiceNotUnderstoodTitle
+            : l10n.voiceNeedsManual;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$reason. ${l10n.voiceCartUnchanged}')));
   }
 
   void _executeVoiceActions(List<VoiceAction> actions, VoiceTrace? trace) {
@@ -1032,8 +1046,12 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
     });
 
     final hasCart = ref.watch(cartProvider.select((cart) => cart.isNotEmpty));
-    return PopScope(
-      canPop: !hasCart,
+    // With nothing below this route, system back has to be claimed twice:
+    // canPop: false makes Android 13+ deliver it to Flutter at all, and the
+    // BackButtonListener below stops go_router closing the app with it.
+    final router = GoRouter.maybeOf(context);
+    final page = PopScope(
+      canPop: !hasCart && (router?.canPop() ?? true),
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _attemptLeave();
       },
@@ -1078,6 +1096,18 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
       ),
       ),
     ));
+
+    // go_router closes the app on system back when no route lies below, without
+    // asking PopScope (New Bill opened from a saved invoice preview).
+    if (router == null) return page;
+    return BackButtonListener(
+      onBackButtonPressed: () async {
+        if (router.canPop()) return false;
+        await _attemptLeave();
+        return true;
+      },
+      child: page,
+    );
   }
 
   Widget _buildTopBlock(bool hasCart) {

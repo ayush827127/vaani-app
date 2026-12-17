@@ -83,6 +83,35 @@ void main() {
     await sell([CartItem(item: filler, quantity: 1)]);
   });
 
+  testWidgets('cancel bill shows its confirmation dialog', (tester) async {
+    final invoiceId = (await tester.runAsync(
+        () async => (await sell([CartItem(item: pen, quantity: 2)])).id!))!;
+    getIt.registerSingleton<InvoiceRepository>(invoices);
+    addTearDown(() => getIt.unregister<InvoiceRepository>());
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      theme: AppTheme.lightTheme,
+      home: BillDetailScreen(invoiceId: invoiceId),
+    ));
+    final l10n = AppLocalizationsEn();
+    for (var i = 0; i < 20 && find.text(l10n.billFinancialSummary).evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await tester.pump();
+    }
+    await tester.scrollUntilVisible(find.text(l10n.billCancelAction), 220);
+    await tester.ensureVisible(find.text(l10n.billCancelAction));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.billCancelAction));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text(l10n.billCancelPrompt), findsOneWidget);
+    expect(find.text(l10n.billPreviewRefund), findsOneWidget);
+    await tester.tap(find.text(l10n.billKeepAction));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
   test('history distinguishes an evidenced full return from a void', () async {
     final returned = await sell([CartItem(item: pen, quantity: 2)], cust: customerId);
     final line = (await reload(returned.id!)).items.single;

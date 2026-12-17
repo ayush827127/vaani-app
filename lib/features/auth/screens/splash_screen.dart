@@ -122,7 +122,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                 child: FadeTransition(
                   opacity: _fadeAnim,
                   child: const Text(
-                    'v1.0.0',
+                    'v${AppConstants.appVersion}',
                     style: TextStyle(fontSize: 11, color: Colors.black38),
                   ),
                 ),

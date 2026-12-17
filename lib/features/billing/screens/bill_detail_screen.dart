@@ -386,24 +386,26 @@ class _ValueRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: LayoutBuilder(builder: (context, constraints) {
-          final large = MediaQuery.textScalerOf(context).scale(14) >= 21;
-          final style = strikeThrough
-              ? const TextStyle(decoration: TextDecoration.lineThrough)
-              : null;
-          return large || constraints.maxWidth < 240
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(label), Text(value, style: style)])
-              : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(child: Text(label)),
-                  const SizedBox(width: 12),
-                  Flexible(child: Text(value, style: style, textAlign: TextAlign.end)),
-                ]);
-        }),
-      );
+  // No LayoutBuilder here: this row is also used inside an AlertDialog, which
+  // measures intrinsic sizes and fails to lay out around a LayoutBuilder.
+  Widget build(BuildContext context) {
+    final large = MediaQuery.textScalerOf(context).scale(14) >= 21;
+    final style = strikeThrough
+        ? const TextStyle(decoration: TextDecoration.lineThrough)
+        : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: large
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(label), Text(value, style: style)])
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Text(label)),
+              const SizedBox(width: 12),
+              Flexible(child: Text(value, style: style, textAlign: TextAlign.end)),
+            ]),
+    );
+  }
 }
 
 class _ReversalImpact extends StatelessWidget {

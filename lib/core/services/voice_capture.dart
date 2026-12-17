@@ -13,6 +13,7 @@ class VoiceCapture {
     required this.onEnded,
     this.trace,
     this.finalWait = const Duration(seconds: 4),
+    this.endGrace = const Duration(milliseconds: 700),
   })  : _start = start,
         _stop = stop,
         _cancel = cancel,
@@ -25,6 +26,11 @@ class VoiceCapture {
   final void Function(String) onWords;
   final void Function() onEnded;
   final Duration finalWait;
+
+  /// How long a final result may still arrive once the recognizer says it is
+  /// done. Some devices never send one, so [finalWait] is only the backstop.
+  final Duration endGrace;
+  Timer? _graceTimer;
   final VoiceTrace? trace;
   String? nativeError;
   String _partial = '';
@@ -70,7 +76,14 @@ class VoiceCapture {
   void ended() {
     if (!_acceptsResults || _ended) return;
     _ended = true;
+    if (_released) _startGrace();
     onEnded();
+  }
+
+  void _startGrace() {
+    _graceTimer ??= Timer(endGrace, () {
+      if (!_final.isCompleted) _final.complete('');
+    });
   }
 
   Future<String> finish() {
@@ -88,6 +101,7 @@ class VoiceCapture {
         trace?.event('stop_returned');
       }
       trace?.event('awaiting_final');
+      if (_ended) _startGrace();
       final transcript = await _final.future.timeout(finalWait, onTimeout: () => '');
       trace?.event(transcript.isEmpty ? 'no_final' : 'final_accepted');
       if (transcript.isEmpty && _acceptsResults) {
@@ -121,6 +135,7 @@ class VoiceCapture {
   }
 
   void _close() {
+    _graceTimer?.cancel();
     if (_closed) return;
     _closed = true;
     _acceptsResults = false;

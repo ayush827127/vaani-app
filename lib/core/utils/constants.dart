@@ -1,5 +1,8 @@
 class AppConstants {
   static const String appName = 'Vaani';
+  /// Shown on the splash screen and Profile. A test keeps it equal to the
+  /// version in pubspec.yaml.
+  static const String appVersion = '1.0.1';
   static const String dbName = 'vaani.db';
   static const int dbVersion = 23;
 

@@ -1596,8 +1596,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get logoutConfirm => 'Are you sure you want to log out?';
 
   @override
-  String get appFooter =>
-      'Vaani AI Store Manager v1.0.0\n© 2024 Vaani Technologies';
+  String appFooter(String version) {
+    return 'Vaani AI Store Manager v$version\n© 2024 Vaani Technologies';
+  }
 
   @override
   String exportFailed(String error) {
@@ -2334,7 +2335,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get voiceAccessibleStart => 'Start recording without holding';
 
   @override
-  String get voiceAccessibleFinish => 'Finish recording and review';
+  String get voiceAccessibleFinish => 'Finish recording';
 
   @override
   String get voiceAccessibleCancel => 'Cancel recording';
@@ -2382,6 +2383,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voiceCartUnchanged => 'Your cart has not changed.';
+
+  @override
+  String get voiceNeedsManual =>
+      'Not applied by voice, please change it on the bill';
 
   @override
   String get voicePermissionTitle => 'Microphone access is off';
