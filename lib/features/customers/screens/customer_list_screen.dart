@@ -50,7 +50,6 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
   bool _isLoading = true;
   int _shopId = 1;
   final _searchCtrl = TextEditingController();
-  final _searchFocus = FocusNode();
   String _query = '';
   LedgerFilter _filter = LedgerFilter.all;
   LedgerSort _sort = LedgerSort.recent;
@@ -250,7 +249,6 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
   @override
   void dispose() {
     _searchCtrl.dispose();
-    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -265,15 +263,17 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 64,
-        titleSpacing: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_rounded),
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          // Pop when there's a real stack entry to return to (pushed from
-          // Home/the drawer); only go('/home') when there genuinely isn't
-          // one — reached directly via the bottom nav's Customers tab.
-          onPressed: () => context.canPop() ? context.pop() : context.go('/home'),
-        ),
+        titleSpacing: (GoRouter.maybeOf(context)?.canPop() ?? false) ? 0 : 16,
+        // Only when there is somewhere to return to (pushed from Home). As a
+        // bottom-bar tab there is no arrow.
+        automaticallyImplyLeading: false,
+        leading: (GoRouter.maybeOf(context)?.canPop() ?? false)
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_ios_rounded),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => context.pop(),
+              )
+            : null,
         title: Row(
           children: [
             Container(
@@ -307,11 +307,6 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
           ],
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.search_rounded),
-            tooltip: l10n.search,
-            onPressed: () => _searchFocus.requestFocus(),
-          ),
           PopupMenuButton<LedgerSort>(
             icon: const Icon(Icons.tune_rounded),
             tooltip: l10n.sortLabel,
@@ -380,7 +375,6 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
             child: TextField(
               controller: _searchCtrl,
-              focusNode: _searchFocus,
               onChanged: (v) => setState(() => _query = v),
               style: TextStyle(color: c.textPrimary),
               decoration: InputDecoration(
@@ -410,11 +404,11 @@ class _CustomerListScreenState extends State<CustomerListScreen> with SyncRefres
             ),
           ),
           const SizedBox(height: 12),
-          Padding(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Wrap(
+            child: Row(
               spacing: 8,
-              runSpacing: 4,
               children: [
                 for (final filter in LedgerFilter.values)
                   _FilterChip(
@@ -595,6 +589,8 @@ class _CustomerCard extends StatelessWidget {
     final recent = customer.lastVisit != null &&
         DateTime.now().difference(customer.lastVisit!).inDays <= 30;
 
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+
     // ONE balance per customer, netted — and nothing at all when settled
     // (Settled exists only as a filter, never as a badge).
     Widget? balance;
@@ -704,13 +700,19 @@ class _CustomerCard extends StatelessWidget {
                           ),
                         ],
                       ),
-                      if (balance != null) ...[
+                      // Very large text: no room beside the name, so the
+                      // amount goes underneath, still against the right edge.
+                      if (balance != null && largeText) ...[
                         const SizedBox(height: 8),
-                        balance,
+                        Align(alignment: Alignment.centerRight, child: balance),
                       ],
                     ],
                   ),
                 ),
+                if (balance != null && !largeText) ...[
+                  const SizedBox(width: 8),
+                  balance,
+                ],
 
                 const SizedBox(width: 4),
                 Icon(Icons.chevron_right_rounded, size: 22, color: c.textHint),

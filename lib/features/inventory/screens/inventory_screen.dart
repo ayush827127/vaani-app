@@ -73,17 +73,22 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
   }
 
   Future<void> _showCreateCategoryDialog() async {
+    // A category just created has no items yet; switching to it would look
+    // like the whole catalogue had gone.
+    var created = false;
     await showCategoryPicker(
       context: context,
       shopId: _shopId,
       selected: null,
       onSelected: (cat) {
+        if (created) return;
         setState(() {
           _selectedCategory = cat;
           _applyFilters();
         });
       },
       onCreated: (cat) {
+        created = true;
         if (!_categories.contains(cat)) {
           setState(() => _categories = ([..._categories, cat]..sort()));
         }
@@ -677,6 +682,8 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
   Widget _buildEmptyState() {
     final c = context.colors;
     final l10n = context.l10n;
+    final emptyCategory =
+        _searchQuery.isEmpty && _selectedCategory != null && _all.isNotEmpty;
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -695,7 +702,9 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
           Text(
             _searchQuery.isNotEmpty
                 ? l10n.noItemsMatch(_searchQuery)
-                : l10n.noItemsYet,
+                : emptyCategory
+                    ? l10n.noItemsInCategory
+                    : l10n.noItemsYet,
             style: TextStyle(
                 color: c.textSecondary,
                 fontSize: 16,
@@ -703,7 +712,8 @@ class _InventoryScreenState extends State<InventoryScreen> with SyncRefreshMixin
           ),
           const SizedBox(height: 6),
           Text(
-            l10n.addFirstItemHint,
+            emptyCategory ? l10n.noItemsInCategoryHint : l10n.addFirstItemHint,
+            textAlign: TextAlign.center,
             style: TextStyle(color: c.textHint, fontSize: 13),
           ),
           const SizedBox(height: 28),

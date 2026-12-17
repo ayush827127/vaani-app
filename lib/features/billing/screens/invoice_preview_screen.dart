@@ -286,6 +286,7 @@ class _InvoicePreviewScreenState extends ConsumerState<InvoicePreviewScreen> {
         content: Text('${done.name} saved to Downloads'),
         backgroundColor: context.colors.success,
         duration: const Duration(seconds: 6),
+        persist: false,
         action: SnackBarAction(
           label: 'Open File',
           textColor: Colors.white,

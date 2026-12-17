@@ -8,7 +8,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/services/voice_trace.dart';
-import '../widgets/push_to_talk.dart';
 import '../services/voice_action_parser.dart';
 import '../services/action_executor.dart';
 import '../../../core/theme/app_colors.dart';
@@ -875,7 +874,11 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
           _taxOverrideType = 'none';
           _taxOverrideValue = 0;
           _paymentMode = 'upi';
+          // The next bill starts from the whole catalogue.
+          _searchCtrl.clear();
+          _selectedCategory = null;
         });
+        _filterItems();
       },
     );
   }
@@ -1204,17 +1207,6 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
               ),
             ),
           ),
-          PushToTalk(
-            label: l10n.speakBillAction,
-            control: 'new_bill',
-            child: SizedBox.square(
-              dimension: 48,
-              child: Icon(
-                ref.watch(pttRecordingProvider) ? Icons.graphic_eq_rounded : Icons.mic_rounded,
-                color: c.brand,
-              ),
-            ),
-          ),
           if (hasCart)
             IconButton(
               icon: Icon(Icons.delete_sweep_rounded,
@@ -1377,29 +1369,42 @@ class _BillingScreenState extends ConsumerState<BillingScreen> with SyncRefreshM
                 fontSize: 12,
                 fontWeight: FontWeight.w500),
           ),
-          Container(
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: c.inputBorder),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _ViewToggleBtn(
-                  icon: Icons.grid_view_rounded,
-                  label: l10n.gridView,
-                  active: _isGridView,
-                  onTap: _isGridView ? null : _toggleView,
+          // The border is drawn 40 dp tall with the selected colour inset from
+          // it; each half still has a 48 dp touch target.
+          Stack(
+            children: [
+              Positioned.fill(
+                top: 4,
+                bottom: 4,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.inputBorder),
+                  ),
                 ),
-                _ViewToggleBtn(
-                  icon: Icons.view_list_rounded,
-                  label: l10n.listView,
-                  active: !_isGridView,
-                  onTap: !_isGridView ? null : _toggleView,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _ViewToggleBtn(
+                      icon: Icons.grid_view_rounded,
+                      label: l10n.gridView,
+                      active: _isGridView,
+                      onTap: _isGridView ? null : _toggleView,
+                    ),
+                    _ViewToggleBtn(
+                      icon: Icons.view_list_rounded,
+                      label: l10n.listView,
+                      active: !_isGridView,
+                      onTap: !_isGridView ? null : _toggleView,
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1839,13 +1844,15 @@ class _ViewToggleBtn extends StatelessWidget {
       child: ExcludeSemantics(
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(7),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+          borderRadius: BorderRadius.circular(9),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Container(
+            constraints: const BoxConstraints(minHeight: 32, minWidth: 88),
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             decoration: BoxDecoration(
               color: active ? cs.primary : Colors.transparent,
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(9),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -1864,6 +1871,7 @@ class _ViewToggleBtn extends StatelessWidget {
               ],
             ),
           ),
+          ),
         ),
       ),
     );
@@ -1879,6 +1887,9 @@ class _ViewToggleBtn extends StatelessWidget {
 double billingGridMainExtent(double textScale) {
   final s = textScale.clamp(1.0, 3.0);
   final multilineAllowance = (s - 1.3).clamp(0.0, 1.7) * 8;
+  // Normal text: the picture-and-details block (54 dp), one 48 dp control and
+  // the padding.
+  if (s <= 1.3) return 62 + 54 * s;
   return 44 + 84 * s + multilineAllowance;
 }
 
@@ -1922,6 +1933,11 @@ class ItemGridCard extends StatelessWidget {
     final inCart = cartQty > 0;
     final compact = MediaQuery.textScalerOf(context).scale(1) <= 1.3;
     final priceColor = overridePrice != null ? c.warning : c.brand;
+    // The picture is exactly as tall as name + price + stock: line heights are
+    // forced below so these add up (16.8 + 2 + 18 + 2 + 15.2 at normal text).
+    final textScaler = MediaQuery.textScalerOf(context);
+    final detailsHeight =
+        textScaler.scale(14) * 1.2 + textScaler.scale(15) * 1.2 + textScaler.scale(11) * 1.2 + 6;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 5, 8, 4),
@@ -1944,19 +1960,25 @@ class ItemGridCard extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  ItemAvatar(item: item, size: 34, catColor: _catColor, borderRadiusValue: 10),
-                  const SizedBox(width: 6),
+                  ItemAvatar(
+                      item: item,
+                      size: compact ? detailsHeight : 34,
+                      catColor: _catColor,
+                      borderRadiusValue: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Column(
+                      mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Text(item.name,
                             maxLines: compact ? 1 : 2,
                             overflow: TextOverflow.ellipsis,
+                            strutStyle: const StrutStyle(fontSize: 14, height: 1.2, forceStrutHeight: true),
                             style: TextStyle(
                                 color: c.textPrimary,
-                                fontSize: 14,
+                                fontSize: 13,
                                 height: 1.2,
                                 fontWeight: FontWeight.w600)),
                         const SizedBox(height: 2),
@@ -1965,6 +1987,7 @@ class ItemGridCard extends StatelessWidget {
                           alignment: AlignmentDirectional.centerStart,
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Text(AppFormatters.formatCurrency(overridePrice ?? item.sellingPrice),
+                                strutStyle: const StrutStyle(fontSize: 15, height: 1.2, forceStrutHeight: true),
                                 style: TextStyle(
                                     color: priceColor, fontSize: 15, fontWeight: FontWeight.w700)),
                             if (inCart) ...[
@@ -1975,7 +1998,7 @@ class ItemGridCard extends StatelessWidget {
                         ),
                         // Stock is meaningless for a service: never shown.
                         if (item.inventoryEnabled) ...[
-                          const SizedBox(height: 1),
+                          const SizedBox(height: 2),
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: AlignmentDirectional.centerStart,
@@ -1988,6 +2011,7 @@ class ItemGridCard extends StatelessWidget {
                               child: Text(
                                 inStock ? l10n.qtyColon('${item.stockQuantity}') : l10n.outOfStockBadge,
                                 maxLines: 1,
+                                strutStyle: const StrutStyle(fontSize: 11, height: 1.2, forceStrutHeight: true),
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: inStock ? c.onSuccessTint : c.onDangerTint,
@@ -2004,19 +2028,17 @@ class ItemGridCard extends StatelessWidget {
             ),
           ),
           if (!inCart)
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FilledButton.tonalIcon(
-                onPressed: inStock ? onIncrease : null,
-                icon: const Icon(Icons.add_rounded, size: 16),
-                label: Text(l10n.addToBill, maxLines: 1, overflow: TextOverflow.ellipsis),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  tapTargetSize: MaterialTapTargetSize.padded,
-                  visualDensity: VisualDensity.standard,
-                  textStyle: const TextStyle(fontSize: 13),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                ),
+            // Full card width, drawn 36 dp tall; padded tap target keeps 48 dp.
+            FilledButton.tonalIcon(
+              onPressed: inStock ? onIncrease : null,
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: Text(l10n.addToBill, maxLines: 1, overflow: TextOverflow.ellipsis),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 36),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                visualDensity: VisualDensity.standard,
+                textStyle: const TextStyle(fontSize: 13),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
               ),
             )
           else

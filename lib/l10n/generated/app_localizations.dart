@@ -926,6 +926,18 @@ abstract class AppLocalizations {
   /// **'Add your first item to get started'**
   String get addFirstItemHint;
 
+  /// No description provided for @noItemsInCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'No items in this category'**
+  String get noItemsInCategory;
+
+  /// No description provided for @noItemsInCategoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick this category when you add or edit an item'**
+  String get noItemsInCategoryHint;
+
   /// No description provided for @inStock.
   ///
   /// In en, this message translates to:

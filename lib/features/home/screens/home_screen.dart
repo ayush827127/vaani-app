@@ -549,7 +549,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
               ),
             ),
             const SizedBox(width: 6),
-            Flexible(
+            Expanded(
               child: Text(action,
                   textAlign: TextAlign.end,
                   style: TextStyle(color: c.brand, fontSize: 12, fontWeight: FontWeight.w700)),
@@ -770,6 +770,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with SyncRefreshMixin {
       SnackBar(
         content: Text(context.l10n.upgradeToUnlock(moduleLabel)),
         backgroundColor: context.colors.danger,
+        // A snackbar with an action stays until dismissed unless told not to.
+        persist: false,
         action: SnackBarAction(
           label: context.l10n.viewPlansLabel,
           onPressed: () => context.push('/profile/subscription'),

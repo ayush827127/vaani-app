@@ -143,6 +143,8 @@
   "noItemsMatch": "\"{query}\" से कोई आइटम मेल नहीं खाता",
   "noItemsYet": "अभी तक कोई आइटम नहीं",
   "addFirstItemHint": "शुरू करने के लिए अपना पहला आइटम जोड़ें",
+  "noItemsInCategory": "इस श्रेणी में कोई आइटम नहीं है",
+  "noItemsInCategoryHint": "आइटम जोड़ते या बदलते समय यह श्रेणी चुनें",
   "inStock": "स्टॉक में",
   "lowLabel": "कम",
   "outLabel": "ख़त्म",

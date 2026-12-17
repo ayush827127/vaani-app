@@ -1,3 +1,4 @@
+import '../../../core/db/database_helper.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -161,6 +162,44 @@ class DataSyncRepository {
       debugPrint('[Sync] fetchShopProfile failed: $e');
       return null;
     }
+  }
+
+  /// Rows changed in the local database since the app opened it. It moves on
+  /// every save, whichever screen made it.
+  Future<int> localWriteCount() async {
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.rawQuery('SELECT total_changes() AS n');
+    return (rows.first['n'] as num).toInt();
+  }
+
+  /// Whether this phone holds anything not yet uploaded: a cheap local check,
+  /// so a sale made offline is sent soon after the connection returns.
+  Future<bool> hasUnsyncedChanges() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getString(AppConstants.keyShopBackendToken) == null &&
+        prefs.getString(AppConstants.keyUserBackendToken) == null) {
+      return false;
+    }
+    final shopId = (await _shopRepo.getShop())?.id;
+    if (shopId == null) return false;
+    final since = await getLastSyncedAt();
+    if (since == null) return true;
+    return (await _invoiceRepo.getInvoicesUpdatedSince(shopId, since)).isNotEmpty ||
+        (await _paymentRepo.getPaymentTransactionsUpdatedSince(shopId, since)).isNotEmpty ||
+        (await _itemRepo.getItemsUpdatedSince(shopId, since)).isNotEmpty ||
+        (await _customerRepo.getCustomersUpdatedSince(shopId, since)).isNotEmpty ||
+        await _shopOrCategoriesChanged(shopId, since);
+  }
+
+  Future<bool> _shopOrCategoriesChanged(int shopId, DateTime since) async {
+    final db = await DatabaseHelper.instance.database;
+    final at = since.toIso8601String();
+    final rows = await db.rawQuery(
+      'SELECT 1 FROM categories WHERE shop_id = ? AND created_at > ? '
+      'UNION ALL SELECT 1 FROM shops WHERE id = ? AND updated_at > ? LIMIT 1',
+      [shopId, at, shopId, at],
+    );
+    return rows.isNotEmpty;
   }
 
   Future<DateTime?> getLastSyncedAt() async {

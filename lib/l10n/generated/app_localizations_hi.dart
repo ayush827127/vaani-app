@@ -445,6 +445,13 @@ class AppLocalizationsHi extends AppLocalizations {
   String get addFirstItemHint => 'शुरू करने के लिए अपना पहला आइटम जोड़ें';
 
   @override
+  String get noItemsInCategory => 'इस श्रेणी में कोई आइटम नहीं है';
+
+  @override
+  String get noItemsInCategoryHint =>
+      'आइटम जोड़ते या बदलते समय यह श्रेणी चुनें';
+
+  @override
   String get inStock => 'स्टॉक में';
 
   @override

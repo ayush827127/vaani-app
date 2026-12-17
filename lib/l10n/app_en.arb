@@ -148,6 +148,8 @@
   "@noItemsMatch": { "placeholders": { "query": { "type": "String" } } },
   "noItemsYet": "No items yet",
   "addFirstItemHint": "Add your first item to get started",
+  "noItemsInCategory": "No items in this category",
+  "noItemsInCategoryHint": "Pick this category when you add or edit an item",
   "inStock": "In Stock",
   "lowLabel": "Low",
   "outLabel": "Out",

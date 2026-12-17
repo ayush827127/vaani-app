@@ -446,6 +446,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addFirstItemHint => 'Add your first item to get started';
 
   @override
+  String get noItemsInCategory => 'No items in this category';
+
+  @override
+  String get noItemsInCategoryHint =>
+      'Pick this category when you add or edit an item';
+
+  @override
   String get inStock => 'In Stock';
 
   @override

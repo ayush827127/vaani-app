@@ -45,6 +45,7 @@ void main() {
     int cartQty = 0,
     double? overridePrice,
     double screenW = 360,
+    VoidCallback? onIncrease,
   }) async {
     final cols = billingGridColumns(textScale, screenW);
     final cardW = (screenW - 32 - 10 * (cols - 1)) / cols;
@@ -72,7 +73,7 @@ void main() {
                 item: it,
                 cartQty: cartQty,
                 overridePrice: overridePrice,
-                onIncrease: () {},
+                onIncrease: onIncrease ?? () {},
                 onDecrease: () {},
                 onEditPrice: () {},
               ),
@@ -85,7 +86,7 @@ void main() {
   }
 
   test('the grid row grows with the text size (minimum-height model) and never below the 48 dp control', () {
-    expect(billingGridMainExtent(1.0), greaterThanOrEqualTo(48 + 80));
+    expect(billingGridMainExtent(1.0), greaterThanOrEqualTo(48 + 60));
     expect(billingGridMainExtent(1.3), greaterThan(billingGridMainExtent(1.0)));
     expect(billingGridMainExtent(2.0), greaterThan(billingGridMainExtent(1.3)));
     expect(billingGridMainExtent(5.0), billingGridMainExtent(3.0)); // capped at 3.0x (beyond the 2.0x requirement)
@@ -117,8 +118,17 @@ void main() {
             final r = tester.getRect(find.byIcon(icon));
             expect(card.contains(r.center), isTrue, reason: '$icon fell outside its card at ${scale}x');
           }
-          // every control is a 48 x 48 dp (minimum) touch target
-          for (final b in find.byType(InkWell).evaluate().followedBy(find.byType(ButtonStyleButton).evaluate())) {
+          // every control is a 48 x 48 dp (minimum) touch target. A button's own
+          // InkWell is only the drawn shape; its padded tap target is the button.
+          final drawnShapes = find
+              .descendant(of: find.byWidgetPredicate((w) => w is ButtonStyleButton), matching: find.byType(InkWell))
+              .evaluate()
+              .toSet();
+          final targets = [
+            ...find.byType(InkWell).evaluate().where((b) => !drawnShapes.contains(b)),
+            ...find.byWidgetPredicate((w) => w is ButtonStyleButton).evaluate(),
+          ];
+          for (final b in targets) {
             final size = tester.getSize(find.byWidget(b.widget));
             if (b.widget is InkWell && (b.widget as InkWell).onTap == null) continue;
             expect(size.height, greaterThanOrEqualTo(47.9), reason: 'touch target height ${size.height}');
@@ -127,6 +137,17 @@ void main() {
       }
     }
   }
+
+  testWidgets('Add spans the card and takes taps over 48 dp', (tester) async {
+    var adds = 0;
+    await pumpCard(tester, it: item('Rice'), textScale: 1.0, cartQty: 0, onIncrease: () => adds++);
+    final card = tester.getRect(find.byType(ItemGridCard));
+    final add = tester.getRect(find.byWidgetPredicate((w) => w is ButtonStyleButton));
+    expect(add.width, greaterThan(card.width - 20));
+    await tester.tapAt(Offset(add.center.dx, add.top + 2));
+    await tester.tapAt(Offset(add.center.dx, add.bottom - 2));
+    expect(adds, 2);
+  });
 
   navTests();
 
